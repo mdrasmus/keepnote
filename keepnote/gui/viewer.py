@@ -1,39 +1,12 @@
-"""
-
-    KeepNote
-    Base class for a viewer
-
-"""
-
-#
-#  KeepNote
-#  Copyright (c) 2008-2011 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-# python imports
+# Python imports
 import uuid
 
-# pygtk imports
-import pygtk
-pygtk.require('2.0')
-import gtk
-import gobject
+# PyGObject imports
+from gi import require_version
+require_version('Gtk', '4.0')  # GTK4 change
+from gi.repository import Gtk, GObject, Gio  # GTK4 change
 
-# keepnote imports
+# KeepNote imports
 import keepnote
 from keepnote.history import NodeHistory
 from keepnote import notebook as notebooklib
@@ -41,26 +14,25 @@ from keepnote import notebook as notebooklib
 _ = keepnote.translate
 
 
-class Viewer (gtk.VBox):
-
+class Viewer(Gtk.Box):
     def __init__(self, app, parent, viewerid=None, viewer_name="viewer"):
-        gtk.VBox.__init__(self, False, 0)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)  # GTK4 change
         self._app = app
         self._main_window = parent
-        self._viewerid = viewerid if viewerid else unicode(uuid.uuid4())
+        self._viewerid = viewerid if viewerid else str(uuid.uuid4())
         self._viewer_name = viewer_name
 
         self._notebook = None
         self._history = NodeHistory()
 
-        # register viewer
+        # Register viewer
         self._main_window.add_viewer(self)
 
     def get_id(self):
         return self._viewerid
 
     def set_id(self, viewerid):
-        self._viewerid = viewerid if viewerid else unicode(uuid.uuid4())
+        self._viewerid = viewerid if viewerid else str(uuid.uuid4())
 
     def get_name(self):
         return self._viewer_name
@@ -95,9 +67,7 @@ class Viewer (gtk.VBox):
     def get_editor(self):
         return None
 
-    #========================
-    # node interaction
-
+    # Node interaction
     def get_current_node(self):
         return None
 
@@ -105,7 +75,6 @@ class Viewer (gtk.VBox):
         return []
 
     def new_node(self, kind, pos, parent=None):
-
         if parent is None:
             parent = self._notebook
 
@@ -139,9 +108,7 @@ class Viewer (gtk.VBox):
             self.goto_node(node, False)
             self._history.end_suspend()
 
-    #===============================================
-    # search
-
+    # Search
     def start_search_result(self):
         pass
 
@@ -151,9 +118,7 @@ class Viewer (gtk.VBox):
     def end_search_result(self):
         pass
 
-    #================================================
     # UI management
-
     def add_ui(self, window):
         pass
 
@@ -161,16 +126,10 @@ class Viewer (gtk.VBox):
         pass
 
 
-gobject.type_register(Viewer)
-gobject.signal_new("error", Viewer, gobject.SIGNAL_RUN_LAST,
-                   gobject.TYPE_NONE, (str, object))
-gobject.signal_new("status", Viewer, gobject.SIGNAL_RUN_LAST,
-                   gobject.TYPE_NONE, (str, str))
-gobject.signal_new("history-changed", Viewer, gobject.SIGNAL_RUN_LAST,
-                   gobject.TYPE_NONE, (object,))
-gobject.signal_new("window-request", Viewer, gobject.SIGNAL_RUN_LAST,
-                   gobject.TYPE_NONE, (str,))
-gobject.signal_new("modified", Viewer, gobject.SIGNAL_RUN_LAST,
-                   gobject.TYPE_NONE, (bool,))
-gobject.signal_new("current-node", Viewer, gobject.SIGNAL_RUN_LAST,
-                   gobject.TYPE_NONE, (object,))
+GObject.type_register(Viewer)
+GObject.signal_new("error", Viewer, GObject.SignalFlags.RUN_LAST, None, (str, object))
+GObject.signal_new("status", Viewer, GObject.SignalFlags.RUN_LAST, None, (str, str))
+GObject.signal_new("history-changed", Viewer, GObject.SignalFlags.RUN_LAST, None, (object,))
+GObject.signal_new("window-request", Viewer, GObject.SignalFlags.RUN_LAST, None, (str,))
+GObject.signal_new("modified", Viewer, GObject.SignalFlags.RUN_LAST, None, (bool,))
+GObject.signal_new("current-node", Viewer, GObject.SignalFlags.RUN_LAST, None, (object,))

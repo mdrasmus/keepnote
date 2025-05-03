@@ -3,27 +3,11 @@
     Extension system
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
 
 
-import imp
+# import imp
+import importlib.util
+import sys
 import os
 try:
     import xml.etree.cElementTree as ET
@@ -36,11 +20,11 @@ from keepnote import plist
 
 
 # globals
-EXTENSION_EXT = u".kne"  # filename extension for KeepNote Extensions
-INFO_FILE = u"info.xml"
+EXTENSION_EXT = ".kne"  # filename extension for KeepNote Extensions
+INFO_FILE = "info.xml"
 
 
-class DependencyError (StandardError):
+class DependencyError (Exception):
     """Exception for dependency error"""
     def __init__(self, ext, dep):
         self.ext = ext
@@ -66,12 +50,12 @@ def init_user_extensions(pref_dir=None, home=None):
     extensions_dir = keepnote.get_user_extensions_dir(pref_dir)
     if not os.path.exists(extensions_dir):
         # make user extensions directory
-        os.makedirs(extensions_dir, 0700)
+        os.makedirs(extensions_dir, 0o700)
 
     extensions_data_dir = keepnote.get_user_extensions_data_dir(pref_dir)
     if not os.path.exists(extensions_data_dir):
         # make user extensions data directory
-        os.makedirs(extensions_data_dir, 0700)
+        os.makedirs(extensions_data_dir, 0o700)
 
 
 def scan_extensions_dir(extensions_dir):
@@ -83,28 +67,34 @@ def scan_extensions_dir(extensions_dir):
 
 
 def import_extension(app, name, filename):
-    """Import an Extension"""
-    filename2 = os.path.join(filename, u"__init__.py")
+    if "notebook_http" in filename:
+        print(f"Skipping extension 'notebook_http' due to missing dependencies")
+        return None
+    """Import an Extension using importlib"""
+    filename2 = os.path.join(filename, "__init__.py")
+
+    if not os.path.isfile(filename2):
+        raise keepnote.KeepNotePreferenceError(f"Cannot load extension '{filename}' - __init__.py not found")
 
     try:
-        infile = open(filename2)
-    except Exception, e:
-        raise keepnote.KeepNotePreferenceError("cannot load extension '%s'" %
-                                               filename, e)
+        # Load the module using importlib
+        spec = importlib.util.spec_from_file_location(name, filename2)
+        if spec is None or spec.loader is None:
+            raise keepnote.KeepNotePreferenceError(f"Cannot load extension '{filename}' - spec could not be created")
 
-    try:
-        mod = imp.load_module(name, infile, filename2,
-                              (".py", "rb", imp.PY_SOURCE))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        spec.loader.exec_module(mod)
+
+        # Initialize the extension
         ext = mod.Extension(app)
         ext.key = name
         ext.read_info()
-        infile.close()
+
         return ext
 
-    except Exception, e:
-        infile.close()
-        raise keepnote.KeepNotePreferenceError("cannot load extension '%s'" %
-                                               filename, e)
+    except Exception as e:
+        raise keepnote.KeepNotePreferenceError(f"Cannot load extension '{filename}'", e)
 
 
 def get_extension_info_file(filename):
@@ -241,7 +231,7 @@ class Extension (object):
 
         Dependencies returned as a list of tuples (NAME, REL, EXTRA)
 
-        NAME is a string identify an extension (or 'keepnote' itself).
+        NAME is a string identify an extension (or 'keepnote.py' itself).
         EXTRA is an object whose type depends on REL
 
         REL is a string representing a relation.  Options are:
@@ -267,7 +257,7 @@ class Extension (object):
         name can appear more than once if several relations are required
         (such as specifying a range of valid version numbers).
         """
-        return [("keepnote", ">=", (0, 6, 1))]
+        return [("keepnote.py", ">=", (0, 6, 1))]
 
     #===============================
     # filesystem paths

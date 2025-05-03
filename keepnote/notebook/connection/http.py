@@ -6,40 +6,23 @@
 
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2011 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+
 
 # python imports
 from collections import defaultdict
 import contextlib
-import httplib
+import http.client
 import json
-import urllib
-import urlparse
+import urllib.request, urllib.parse, urllib.error
+import urllib.parse
 
-# keepnote imports
+# keepnote.py imports
 from keepnote import plist
 import keepnote.notebook.connection as connlib
 from keepnote.notebook.connection import NoteBookConnection
 
 
-XML_HEADER = u"""\
+XML_HEADER = """\
 <?xml version="1.0" encoding="UTF-8"?>
 """
 
@@ -69,14 +52,14 @@ def parse_node_path(path, prefixes=("/")):
     i = path.find("/")
     if i != -1:
         nodeid = path[:i]
-        filename = urllib.unquote(path[i+1:])
+        filename = urllib.parse.unquote(path[i+1:])
         if filename == "":
             filename = "/"
     else:
         nodeid = path
         filename = None
 
-    return urllib.unquote(nodeid), filename
+    return urllib.parse.unquote(nodeid), filename
 
 
 def format_node_path(prefix, nodeid="", filename=None):
@@ -85,9 +68,9 @@ def format_node_path(prefix, nodeid="", filename=None):
     """
     nodeid = nodeid.replace("/", "%2F")
     if filename is not None:
-        return urllib.quote("%s%s/%s" % (prefix, nodeid, filename))
+        return urllib.parse.quote("%s%s/%s" % (prefix, nodeid, filename))
     else:
-        return urllib.quote(prefix + nodeid)
+        return urllib.parse.quote(prefix + nodeid)
 
 
 def format_node_url(host, prefix, nodeid, filename=None, port=80):
@@ -109,12 +92,12 @@ class NoteBookConnectionHttp (NoteBookConnection):
         self._version = version
 
     def connect(self, url):
-        parts = urlparse.urlsplit(url)
+        parts = urllib.parse.urlsplit(url)
 
         self._netloc = parts.netloc
         self._prefix = parts.path + 'nodes/'
         self._notebook_prefix = parts.path
-        self._conn = httplib.HTTPConnection(self._netloc)
+        self._conn = http.client.HTTPConnection(self._netloc)
         self._title_cache.clear()
         #self._conn.set_debuglevel(1)
 
@@ -132,9 +115,9 @@ class NoteBookConnectionHttp (NoteBookConnection):
     def _request(self, action, url, body=None, headers={}):
         try:
             return self._conn.request(action, url, body, headers)
-        except httplib.ImproperConnectionState:
+        except http.client.ImproperConnectionState:
             # restart connection
-            self._conn = httplib.HTTPConnection(self._netloc)
+            self._conn = http.client.HTTPConnection(self._netloc)
             return self._request(action, url, body, headers)
 
     def load_data(self, stream):
@@ -163,9 +146,9 @@ class NoteBookConnectionHttp (NoteBookConnection):
         self._request('POST', format_node_path(self._prefix, nodeid),
                       body_content)
         result = self._conn.getresponse()
-        if result.status == httplib.FORBIDDEN:
+        if result.status == http.client.FORBIDDEN:
             raise connlib.NodeExists()
-        elif result.status != httplib.OK:
+        elif result.status != http.client.OK:
             raise connlib.ConnectionError("unexpected error")
 
         self._title_cache.update_attr(attr)
@@ -174,12 +157,12 @@ class NoteBookConnectionHttp (NoteBookConnection):
 
         self._request('GET', format_node_path(self._prefix, nodeid))
         result = self._conn.getresponse()
-        if result.status == httplib.OK:
+        if result.status == http.client.OK:
             try:
                 attr = self.load_data(result)
                 self._title_cache.update_attr(attr)
                 return attr
-            except Exception, e:
+            except Exception as e:
                 raise connlib.ConnectionError(
                     "unexpected error '%s'" % str(e), e)
         else:
@@ -191,9 +174,9 @@ class NoteBookConnectionHttp (NoteBookConnection):
         self._request('PUT', format_node_path(self._prefix, nodeid),
                       body_content)
         result = self._conn.getresponse()
-        if result.status == httplib.NOT_FOUND:
+        if result.status == http.client.NOT_FOUND:
             raise connlib.UnknownNode()
-        elif result.status != httplib.OK:
+        elif result.status != http.client.OK:
             raise connlib.ConnectionError()
         self._title_cache.update_attr(attr)
 
@@ -201,9 +184,9 @@ class NoteBookConnectionHttp (NoteBookConnection):
 
         self._request('DELETE', format_node_path(self._prefix, nodeid))
         result = self._conn.getresponse()
-        if result.status == httplib.NOT_FOUND:
+        if result.status == http.client.NOT_FOUND:
             raise connlib.UnknownNode()
-        elif result.status != httplib.OK:
+        elif result.status != http.client.OK:
             raise connlib.ConnectionError()
         self._title_cache.remove(nodeid)
 
@@ -213,7 +196,7 @@ class NoteBookConnectionHttp (NoteBookConnection):
         # HEAD nodeid/filename
         self._request('HEAD', format_node_path(self._prefix, nodeid))
         result = self._conn.getresponse()
-        return result.status == httplib.OK
+        return result.status == http.client.OK
 
     def get_rootid(self):
         """Returns nodeid of notebook root node"""
@@ -221,9 +204,9 @@ class NoteBookConnectionHttp (NoteBookConnection):
         self._request('GET', format_node_path(self._prefix))
         result = self._conn.getresponse()
 
-        if result.status == httplib.NOT_FOUND:
+        if result.status == http.client.NOT_FOUND:
             raise connlib.UnknownNode()
-        if result.status != httplib.OK:
+        if result.status != http.client.OK:
             raise connlib.ConnectionError()
 
         # Currently only the first rootid is returned.
@@ -268,7 +251,7 @@ class NoteBookConnectionHttp (NoteBookConnection):
             self._request(
                 'GET', format_node_path(self._prefix, nodeid, filename))
             result = self._conn.getresponse()
-            if result.status == httplib.OK:
+            if result.status == http.client.OK:
                 stream = contextlib.closing(result)
                 stream.read = result.read
                 stream.close = result.close
@@ -310,7 +293,7 @@ class NoteBookConnectionHttp (NoteBookConnection):
         self._request(
             'DELETE', format_node_path(self._prefix, nodeid, filename))
         result = self._conn.getresponse()
-        if result.status != httplib.OK:
+        if result.status != http.client.OK:
             raise connlib.FileError()
 
     def create_dir(self, nodeid, filename):
@@ -323,7 +306,7 @@ class NoteBookConnectionHttp (NoteBookConnection):
         self._request(
             'PUT', format_node_path(self._prefix, nodeid, filename))
         result = self._conn.getresponse()
-        if result.status != httplib.OK:
+        if result.status != http.client.OK:
             raise connlib.FileError()
 
     def list_dir(self, nodeid, filename="/"):
@@ -338,14 +321,14 @@ class NoteBookConnectionHttp (NoteBookConnection):
         self._request(
             'GET', format_node_path(self._prefix, nodeid, filename))
         result = self._conn.getresponse()
-        if result.status == httplib.OK:
+        if result.status == http.client.OK:
             try:
                 if self._version == 1:
                     return self.load_data(result)
                 else:
                     data = self.load_data(result)
                     return data['files']
-            except Exception, e:
+            except Exception as e:
                 raise connlib.ConnectionError(
                     "unexpected response '%s'" % str(e), e)
         else:
@@ -357,7 +340,7 @@ class NoteBookConnectionHttp (NoteBookConnection):
         self._request(
             'HEAD', format_node_path(self._prefix, nodeid, filename))
         result = self._conn.getresponse()
-        return result.status == httplib.OK
+        return result.status == http.client.OK
 
     #---------------------------------
     # indexing/querying
@@ -370,10 +353,10 @@ class NoteBookConnectionHttp (NoteBookConnection):
             'POST', format_node_path(self._notebook_prefix) + "?index",
             body_content)
         result = self._conn.getresponse()
-        if result.status == httplib.OK:
+        if result.status == http.client.OK:
             try:
                 return self.load_data(result)
-            except Exception, e:
+            except Exception as e:
                 raise connlib.ConnectionError(
                     "unexpected response '%s'" % str(e), e)
 
@@ -456,7 +439,7 @@ class NodeTitleCache (object):
 
     def get(self, query):
         query = query.lower()
-        for title in self._titles.iterkeys():
+        for title in self._titles.keys():
             if query in title:
                 for nodeid in self._titles[title]:
                     yield (nodeid, self._nodeids[nodeid])

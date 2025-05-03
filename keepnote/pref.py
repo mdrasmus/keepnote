@@ -4,25 +4,7 @@
     Preference data structure
 
 """
-
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+from email.policy import default
 
 from keepnote import orderdict
 
@@ -66,7 +48,10 @@ def get_pref(pref, *args, **kargs):
             # no default or define specified
             # all keys are expected to be present
             for arg in args:
-                d = d[arg]
+                if isinstance(arg, str) and arg in d:
+                    d = d[arg]
+                else:
+                    return default
 
         # check type
         if "type" in kargs and "default" in kargs:
@@ -76,7 +61,8 @@ def get_pref(pref, *args, **kargs):
         return d
 
     except KeyError:
-        raise Exception("unknown config value '%s'" % ".".join(args))
+        raise Exception("unknown config value '%s'" % ".".join(str(a) for a in args))
+
 
 
 def set_pref(pref, *args):

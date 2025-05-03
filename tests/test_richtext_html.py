@@ -3,10 +3,10 @@
 # python import
 import time
 import sys
-from StringIO import StringIO
+from io import StringIO
 from unittest import TestCase
 
-# keepnote imports
+# keepnote.py imports
 from keepnote.gui.richtext.richtext_html import HtmlBuffer, nest_indent_tags, \
     find_paragraphs, P_TAG
 from keepnote.gui.richtext import RichTextIO
@@ -86,7 +86,7 @@ class Html (BufferBase):
         self.read(self.buffer, infile)
         self.write(self.buffer, outfile)
 
-        self.assertEquals(outfile.getvalue(), str_out)
+        self.assertEqual(outfile.getvalue(), str_out)
 
     #===================================================
 
@@ -131,7 +131,7 @@ class Html (BufferBase):
 
         self.buffer.clear()
         self.read(self.buffer, StringIO("<br>\n&nbsp;x"))
-        self.assertEquals([display_item(x) for x in self.get_contents()],
+        self.assertEqual([display_item(x) for x in self.get_contents()],
                           ['\n x'])
 
         self.buffer.clear()
@@ -139,14 +139,14 @@ class Html (BufferBase):
 
     def test_read_hr(self):
         self.read(self.buffer, StringIO("line1<hr/>line2"))
-        self.assertEquals([display_item(x) for x in self.get_contents()],
+        self.assertEqual([display_item(x) for x in self.get_contents()],
                           ['line1\n',
                            'anchor',
                            '\nline2'])
 
         self.buffer.clear()
         self.read(self.buffer, StringIO("line1<hr/><br/>\nline2"))
-        self.assertEquals([display_item(x) for x in self.get_contents()],
+        self.assertEqual([display_item(x) for x in self.get_contents()],
                           ['line1\n',
                            'anchor',
                            '\n\nline2'])
@@ -154,7 +154,7 @@ class Html (BufferBase):
         # what if <hr/> has newlines around it in HTML?
         self.buffer.clear()
         self.read(self.buffer, StringIO("line1\n<hr/>\n<br/>\nline2"))
-        self.assertEquals([display_item(x) for x in self.get_contents()],
+        self.assertEqual([display_item(x) for x in self.get_contents()],
                           ['line1 \n',
                            'anchor',
                            '\n \nline2'])
@@ -199,12 +199,12 @@ class Html (BufferBase):
     def test_font_other(self):
         contents = self.io.read(StringIO('<strong>hello</strong>'),
                                 partial=True)
-        self.assertEqual(map(display_item, contents),
+        self.assertEqual(list(map(display_item, contents)),
                          ['beginstr:bold', 'hello', 'endstr:bold'])
 
         contents = self.io.read(StringIO('<em>hello</em>'),
                                 partial=True)
-        self.assertEqual(map(display_item, contents),
+        self.assertEqual(list(map(display_item, contents)),
                          ['beginstr:italic', 'hello', 'endstr:italic'])
 
     def test_ol1(self):
@@ -252,7 +252,7 @@ class Html (BufferBase):
                                              None, None, ignore_tag))
 
         # check the internal indentation structure
-        self.assertEquals([display_item(x) for x in contents],
+        self.assertEqual([display_item(x) for x in contents],
                           ['line0\n',
                            'BEGIN:indent 1 none',
                            'line1\nline2\n',
@@ -277,7 +277,7 @@ class Html (BufferBase):
                                              None, None, ignore_tag))
 
         # check the internal indentation structure
-        self.assertEquals([display_item(x) for x in contents],
+        self.assertEqual([display_item(x) for x in contents],
                           ['line0\n',
                            'BEGIN:indent 1 none',
                            'line1\nline2\n',
@@ -312,18 +312,18 @@ class Html (BufferBase):
                 isinstance(tag, RichTextIndentTag) or
                 tag == P_TAG))
         self.io.prepare_dom_write(dom)
-        print
+        print()
         dom.display()
 
         # check the internal indentation structure
-        self.assertEquals([display_item(x) for x in contents],
+        self.assertEqual([display_item(x) for x in contents],
                           ['BEGIN:bullet',
                            'BEGIN:indent 1 bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            'line1\n',
                            'BEGIN:bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            'end1\n',
                            'END:indent 1 bullet',
@@ -332,7 +332,7 @@ class Html (BufferBase):
         outfile = StringIO()
         self.write(self.buffer, outfile)
 
-        self.assertEquals(outfile.getvalue(),
+        self.assertEqual(outfile.getvalue(),
                           '<ul><li>line1</li>\n'
                           '<li>end1</li>\n</ul>\nend2<br/>\n')
 
@@ -353,7 +353,7 @@ class Html (BufferBase):
             find_paragraphs(self.get_contents()),
             is_stable_tag=lambda tag: tag == P_TAG))
 
-        self.assertEquals([display_item(x) for x in contents],
+        self.assertEqual([display_item(x) for x in contents],
                           ['BEGIN:p',
                            'word1 ',
                            'BEGIN:bold',
@@ -395,10 +395,10 @@ class Html (BufferBase):
                                              None, None, ignore_tag))
 
         # check the internal indentation structure
-        self.assertEquals([display_item(x) for x in contents],
+        self.assertEqual([display_item(x) for x in contents],
                           ['BEGIN:bullet',
                            'BEGIN:indent 1 bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            'line1\n',
                            'END:indent 1 bullet',
@@ -421,7 +421,7 @@ class Html (BufferBase):
                                               None, None, ignore_tag))
 
         # check the internal indentation structure
-        self.assertEquals([display_item(x) for x in contents1],
+        self.assertEqual([display_item(x) for x in contents1],
                           [display_item(x) for x in contents2])
 
     def test_bullet5(self):
@@ -437,8 +437,8 @@ class Html (BufferBase):
 
         self.buffer.toggle_bullet_list()
 
-        print [display_item(x) for x in iter_buffer_contents(
-            self.buffer, None, None, ignore_tag)]
+        print([display_item(x) for x in iter_buffer_contents(
+            self.buffer, None, None, ignore_tag)])
 
         self.buffer.undo()
 
@@ -446,7 +446,7 @@ class Html (BufferBase):
                                               None, None, ignore_tag))
 
         # check the internal indentation structure
-        self.assertEquals([display_item(x) for x in contents1],
+        self.assertEqual([display_item(x) for x in contents1],
                           [display_item(x) for x in contents2])
 
     def test_bullet_insert(self):
@@ -468,7 +468,7 @@ class Html (BufferBase):
                                               None, None, ignore_tag))
 
         # check the internal indentation structure
-        self.assertEquals([display_item(x) for x in contents1],
+        self.assertEqual([display_item(x) for x in contents1],
                           [display_item(x) for x in contents2])
 
     def test_bullet_apply_tag(self):
@@ -485,16 +485,16 @@ class Html (BufferBase):
         it2.forward_chars(2)
 
         tag = self.buffer.tag_table.lookup("indent 2 none")
-        print tag.is_par_related()
+        print(tag.is_par_related())
         self.buffer.apply_tag_selected(tag, it, it2)
 
         contents1 = list(iter_buffer_contents(self.buffer,
                                               None, None, ignore_tag))
 
         # check the internal indentation structure
-        self.assertEquals([display_item(x) for x in contents1],
+        self.assertEqual([display_item(x) for x in contents1],
                           ['BEGIN:indent 2 none',
-                           u'line1\n',
+                           'line1\n',
                            'END:indent 2 none'])
 
     def test_bullet_blank_lines(self):
@@ -508,17 +508,17 @@ class Html (BufferBase):
             '<ul><li>line2</li>\n'
             '</ul>\n'))
 
-        self.assertEquals([display_item(x) for x in self.get_contents()],
+        self.assertEqual([display_item(x) for x in self.get_contents()],
                           ['BEGIN:bullet',
                            'BEGIN:indent 1 bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            'line1\n',
                            'END:indent 1 bullet',
                            '\n',
                            'BEGIN:bullet',
                            'BEGIN:indent 1 bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            'line2\n',
                            'END:indent 1 bullet'])
@@ -542,16 +542,16 @@ class Html (BufferBase):
             '<li style="list-style-type: disc"></li>\n'
             '</ol>\n'))
 
-        self.assertEquals([display_item(x) for x in self.get_contents()],
+        self.assertEqual([display_item(x) for x in self.get_contents()],
                           ['BEGIN:bullet',
                            'BEGIN:indent 2 bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            'line1\n',
                            'END:indent 2 bullet',
                            'BEGIN:bullet',
                            'BEGIN:indent 1 bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            '\n',
                            'END:indent 1 bullet'])
@@ -575,34 +575,34 @@ class Html (BufferBase):
                           ['\n',
                            'BEGIN:bullet',
                            'BEGIN:indent 1 bullet',
-                           u'\u2022 ',
+                           u'\\u2022 ',
                            'END:bullet',
                            'line1\n',
                            'END:indent 1 bullet',
                            '\n',
                            'BEGIN:bullet',
                            'BEGIN:indent 1 bullet',
-                           u'\u2022 ',
+                           u'\\u2022 ',
                            'END:bullet',
                            'line2\n',
                            'END:indent 1 bullet'])
         '''
 
-        self.assertEquals([display_item(x) for x in self.get_contents()],
+        self.assertEqual([display_item(x) for x in self.get_contents()],
                           ['BEGIN:bullet',
                            'BEGIN:indent 1 bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            '\n',
                            'BEGIN:bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            'line1\n',
                            'END:indent 1 bullet',
                            '\n',
                            'BEGIN:bullet',
                            'BEGIN:indent 1 bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            'line2\n',
                            'END:indent 1 bullet'])
@@ -624,16 +624,16 @@ class Html (BufferBase):
 
         self.write(self.buffer, sys.stdout)
 
-        self.assertEquals([display_item(x) for x in self.get_contents()],
+        self.assertEqual([display_item(x) for x in self.get_contents()],
                           ['BEGIN:bullet',
                            'BEGIN:indent 1 bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            'line1\n',
                            'END:indent 1 bullet',
                            'BEGIN:bullet',
                            'BEGIN:indent 2 bullet',
-                           u'\u2022 ',
+                           '\u2022 ',
                            'END:bullet',
                            'line2\n',
                            'END:indent 2 bullet'])
@@ -655,11 +655,11 @@ class Html (BufferBase):
     def test_PushIter(self):
         """Test the PushIter class"""
         lst = []
-        it = PushIter(xrange(10))
+        it = PushIter(range(10))
 
-        lst.append(it.next())
-        lst.append(it.next())
-        lst.append(it.next())
+        lst.append(next(it))
+        lst.append(next(it))
+        lst.append(next(it))
 
         it.push('c')
         it.push('b')
@@ -670,7 +670,7 @@ class Html (BufferBase):
 
         lst2 = list(it)
 
-        self.assertEquals(lst2, [0, 1, 2, 'a', 'b', 'c', 3, 4, 5, 6, 7, 8, 9])
+        self.assertEqual(lst2, [0, 1, 2, 'a', 'b', 'c', 3, 4, 5, 6, 7, 8, 9])
 
     def test_body(self):
 
@@ -689,7 +689,7 @@ class Html (BufferBase):
             """<style><!-- comment --></style> hello <!--nice--> bye"""),
             partial=True)
 
-        self.assertEqual(map(display_item, contents),
+        self.assertEqual(list(map(display_item, contents)),
                          [' hello  bye'])
 
 
@@ -703,4 +703,4 @@ class Speed (TestCase):
         io.load(None, buf,
                 "test/data/notebook-v4/stress tests/"
                 "A huge page of formatted text/page.html")
-        print time.time() - t
+        print(time.time() - t)

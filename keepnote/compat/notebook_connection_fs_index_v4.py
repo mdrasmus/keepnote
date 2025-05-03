@@ -5,26 +5,6 @@
 
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-
 # python imports
 from itertools import chain
 import os
@@ -36,19 +16,19 @@ import traceback
 try:
     import pysqlite2
     import pysqlite2.dbapi2 as sqlite
-except Exception, e:
+except Exception as e:
     import sqlite3  as sqlite
 #sqlite.enable_shared_cache(True)
 #sqlite.threadsafety = 0
 
 
-# keepnote imports
+# keepnote.py imports
 import keepnote
 
 
 
 # index filename
-INDEX_FILE = u"index.sqlite"
+INDEX_FILE = "index.sqlite"
 INDEX_VERSION = 3
 
 
@@ -69,7 +49,7 @@ def match_words(infile, words):
                 matches[word] = True
 
     # return True if all words are found (AND)
-    for val in matches.itervalues():
+    for val in matches.values():
         if not val:
             return False
     
@@ -105,22 +85,22 @@ class AttrIndex (object):
         # multivalue is not implemented yet
         assert not self._multivalue
 
-        cur.execute(u"""CREATE TABLE IF NOT EXISTS %s
+        cur.execute("""CREATE TABLE IF NOT EXISTS %s
                            (nodeid TEXT,
                             value %s,
                             UNIQUE(nodeid) ON CONFLICT REPLACE);
                         """ % (self._table_name, self._type))
-        cur.execute(u"""CREATE INDEX IF NOT EXISTS %s
+        cur.execute("""CREATE INDEX IF NOT EXISTS %s
                            ON %s (nodeid);""" % (self._index_name,
                                                  self._table_name))
 
         if self._index_value:
-            cur.execute(u"""CREATE INDEX IF NOT EXISTS %s
+            cur.execute("""CREATE INDEX IF NOT EXISTS %s
                            ON %s (value);""" % (self._index_value_name,
                                                 self._table_name))
 
     def drop(self, cur):
-        cur.execute(u"DROP TABLE IF EXISTS %s" % self._table_name)
+        cur.execute("DROP TABLE IF EXISTS %s" % self._table_name)
             
 
     def add_node(self, cur, nodeid, attr):
@@ -131,13 +111,13 @@ class AttrIndex (object):
 
     def remove_node(self, cur, nodeid):
         """Remove node from index"""
-        cur.execute(u"DELETE FROM %s WHERE nodeid=?" % self._table_name, 
+        cur.execute("DELETE FROM %s WHERE nodeid=?" % self._table_name, 
                     (nodeid,))
 
 
     def get(self, cur, nodeid):
         """Get information for a node from the index"""
-        cur.execute(u"""SELECT value FROM %s WHERE nodeid = ?""" % 
+        cur.execute("""SELECT value FROM %s WHERE nodeid = ?""" % 
                     self._table_name, (nodeid,))
         values = [row[0] for row in cur.fetchall()]
 
@@ -154,7 +134,7 @@ class AttrIndex (object):
         """Set the information for a node in the index"""
 
         # insert new row
-        cur.execute(u"""INSERT INTO %s VALUES (?, ?)""" % self._table_name,
+        cur.execute("""INSERT INTO %s VALUES (?, ?)""" % self._table_name,
                         (nodeid, value))
 
 
@@ -198,7 +178,7 @@ class NoteBookIndex (object):
             #self.con.execute(u"PRAGMA read_uncommitted = true;")
 
             self.init_index(auto_clear=auto_clear)
-        except sqlite.DatabaseError, e:
+        except sqlite.DatabaseError as e:
             self._on_corrupt(e, sys.exc_info()[2])
             raise
 
@@ -230,7 +210,7 @@ class NoteBookIndex (object):
                     self.con.commit()
                 except:
                     self.open()
-        except Exception, e:
+        except Exception as e:
             self._on_corrupt(e, sys.exc_info()[2])
 
         
@@ -251,9 +231,9 @@ class NoteBookIndex (object):
 
     def _get_version(self):
         """Get version from database"""
-        self.con.execute(u"""CREATE TABLE IF NOT EXISTS Version 
+        self.con.execute("""CREATE TABLE IF NOT EXISTS Version 
                             (version INTEGER, update_date DATE);""")
-        version = self.con.execute(u"SELECT MAX(version) FROM Version").fetchone()
+        version = self.con.execute("SELECT MAX(version) FROM Version").fetchone()
         if version is not None:
             version = version[0]
         return version
@@ -261,7 +241,7 @@ class NoteBookIndex (object):
 
     def _set_version(self, version=INDEX_VERSION):
         """Set the version of the database"""
-        self.con.execute(u"INSERT INTO Version VALUES (?, datetime('now'));", 
+        self.con.execute("INSERT INTO Version VALUES (?, datetime('now'));", 
                          (version,))
 
 
@@ -283,7 +263,7 @@ class NoteBookIndex (object):
 
             
             # init NodeGraph table
-            con.execute(u"""CREATE TABLE IF NOT EXISTS NodeGraph 
+            con.execute("""CREATE TABLE IF NOT EXISTS NodeGraph 
                            (nodeid TEXT,
                             parentid TEXT,
                             basename TEXT,
@@ -292,29 +272,29 @@ class NoteBookIndex (object):
                             UNIQUE(nodeid) ON CONFLICT REPLACE);
                         """)
 
-            con.execute(u"""CREATE INDEX IF NOT EXISTS IdxNodeGraphNodeid 
+            con.execute("""CREATE INDEX IF NOT EXISTS IdxNodeGraphNodeid 
                            ON NodeGraph (nodeid);""")
-            con.execute(u"""CREATE INDEX IF NOT EXISTS IdxNodeGraphParentid 
+            con.execute("""CREATE INDEX IF NOT EXISTS IdxNodeGraphParentid 
                            ON NodeGraph (parentid);""")
             
 
             # full text table
             try:
                 # test for fts3 availability
-                con.execute(u"DROP TABLE IF EXISTS fts3test;")
+                con.execute("DROP TABLE IF EXISTS fts3test;")
                 con.execute(
                     "CREATE VIRTUAL TABLE fts3test USING fts3(col TEXT);")
                 con.execute("DROP TABLE fts3test;")
 
                 # create fulltext table if it does not already exist
-                if not list(con.execute(u"""SELECT 1 FROM sqlite_master 
+                if not list(con.execute("""SELECT 1 FROM sqlite_master 
                                    WHERE name == 'fulltext';""")):
-                    con.execute(u"""CREATE VIRTUAL TABLE 
+                    con.execute("""CREATE VIRTUAL TABLE 
                                 fulltext USING 
                                 fts3(nodeid TEXT, content TEXT,
                                      tokenize=porter);""")
                 self._has_fulltext = True
-            except Exception, e:
+            except Exception as e:
                 keepnote.log_error(e)
                 self._has_fulltext = False
 
@@ -327,7 +307,7 @@ class NoteBookIndex (object):
             #            """)
 
             # initialize attribute tables
-            for attr in self._attrs.itervalues():
+            for attr in self._attrs.values():
                 attr.init(self.cur)
 
             con.commit()
@@ -336,7 +316,7 @@ class NoteBookIndex (object):
             #if not self._need_index:
             #    self._need_index = self.check_index()
 
-        except sqlite.DatabaseError, e:
+        except sqlite.DatabaseError as e:
             self._on_corrupt(e, sys.exc_info()[2])
 
             keepnote.log_message("reinitializing index '%s'\n" %
@@ -382,17 +362,17 @@ class NoteBookIndex (object):
 
     def _drop_tables(self):
         """drop NodeGraph tables"""
-        self.con.execute(u"DROP TABLE IF EXISTS NodeGraph")
-        self.con.execute(u"DROP INDEX IF EXISTS IdxNodeGraphNodeid")
-        self.con.execute(u"DROP INDEX IF EXISTS IdxNodeGraphParentid")
-        self.con.execute(u"DROP TABLE IF EXISTS fulltext;")
+        self.con.execute("DROP TABLE IF EXISTS NodeGraph")
+        self.con.execute("DROP INDEX IF EXISTS IdxNodeGraphNodeid")
+        self.con.execute("DROP INDEX IF EXISTS IdxNodeGraphParentid")
+        self.con.execute("DROP TABLE IF EXISTS fulltext;")
         
         # drop attribute tables
         table_names = [x for (x,) in self.con.execute(
-            u"""SELECT name FROM sqlite_master WHERE name LIKE 'Attr_%'""")]
+            """SELECT name FROM sqlite_master WHERE name LIKE 'Attr_%'""")]
 
         for table_name in table_names:
-            self.con.execute(u"""DROP TABLE %s;""" % table_name)
+            self.con.execute("""DROP TABLE %s;""" % table_name)
         
 
     
@@ -447,7 +427,7 @@ class NoteBookIndex (object):
 
     def get_node_mtime(self, nodeid):
         
-        self.cur.execute(u"""SELECT mtime FROM NodeGraph
+        self.cur.execute("""SELECT mtime FROM NodeGraph
                              WHERE nodeid=?""", (nodeid,))
         row = self.cur.fetchone()
         if row:
@@ -481,23 +461,23 @@ class NoteBookIndex (object):
             # get info
             if parentid is None:
                 parentid = self._uniroot
-                basename = u""
+                basename = ""
             symlink = False
             
             # update nodegraph
             self.cur.execute(
-                u"""INSERT INTO NodeGraph VALUES (?, ?, ?, ?, ?)""", 
+                """INSERT INTO NodeGraph VALUES (?, ?, ?, ?, ?)""", 
                 (nodeid, parentid, basename, mtime, symlink))
 
             # update attrs
-            for attrindex in self._attrs.itervalues():
+            for attrindex in self._attrs.values():
                 attrindex.add_node(self.cur, nodeid, attr)
 
             # update fulltext
             infile = self._nconn.read_data_as_plain_text(nodeid)
             self.index_node_text(nodeid, attr, infile)
             
-        except Exception, e:
+        except Exception as e:
             keepnote.log_error("error index node %s '%s'" % 
                                (nodeid, attr.get("title", "")))
             self._on_corrupt(e, sys.exc_info()[2])
@@ -511,10 +491,10 @@ class NoteBookIndex (object):
         
         try:
             # delete node
-            self.cur.execute(u"DELETE FROM NodeGraph WHERE nodeid=?", (nodeid,))
+            self.cur.execute("DELETE FROM NodeGraph WHERE nodeid=?", (nodeid,))
 
             # update attrs
-            for attr in self._attrs.itervalues():
+            for attr in self._attrs.values():
                 attr.remove_node(self.cur, nodeid)
 
             # delete children
@@ -522,7 +502,7 @@ class NoteBookIndex (object):
             #    u"SELECT nodeid FROM NodeGraph WHERE parentid=?", (nodeid,)):
             #    self.remove_node(childid)
 
-        except sqlite.DatabaseError, e:
+        except sqlite.DatabaseError as e:
             self._on_corrupt(e, sys.exc_info()[2])
 
 
@@ -531,7 +511,7 @@ class NoteBookIndex (object):
         try:
             text = attr.get("title", "") + "\n" + "".join(infile)
             self.insert_text(nodeid, text)
-        except Exception, e:
+        except Exception as e:
             keepnote.log_error()
 
 
@@ -540,13 +520,13 @@ class NoteBookIndex (object):
         if not self._has_fulltext:
             return
 
-        if list(self.cur.execute(u"SELECT 1 FROM fulltext WHERE nodeid = ?",
+        if list(self.cur.execute("SELECT 1 FROM fulltext WHERE nodeid = ?",
                                  (nodeid,))):
             self.cur.execute(
-                u"UPDATE fulltext SET content = ? WHERE nodeid = ?;",
+                "UPDATE fulltext SET content = ? WHERE nodeid = ?;",
                 (text, nodeid))
         else:
-            self.cur.execute(u"INSERT INTO fulltext VALUES (?, ?);",
+            self.cur.execute("INSERT INTO fulltext VALUES (?, ?);",
                              (nodeid, text))
 
 
@@ -568,7 +548,7 @@ class NoteBookIndex (object):
                 # continue to walk up parent
                 path.append(nodeid)
 
-                self.cur.execute(u"""SELECT nodeid, parentid, basename
+                self.cur.execute("""SELECT nodeid, parentid, basename
                                 FROM NodeGraph
                                 WHERE nodeid=?""", (nodeid,))
                 row = self.cur.fetchone()
@@ -590,7 +570,7 @@ class NoteBookIndex (object):
             path.reverse()
             return path
 
-        except sqlite.DatabaseError, e:
+        except sqlite.DatabaseError as e:
             self._on_corrupt(e, sys.exc_info()[2])
             raise
 
@@ -608,7 +588,7 @@ class NoteBookIndex (object):
             while parentid != self._uniroot:
                 # continue to walk up parent
 
-                self.cur.execute(u"""SELECT nodeid, parentid, basename
+                self.cur.execute("""SELECT nodeid, parentid, basename
                                 FROM NodeGraph
                                 WHERE nodeid=?""", (nodeid,))
                 row = self.cur.fetchone()
@@ -632,7 +612,7 @@ class NoteBookIndex (object):
             path.reverse()
             return path
 
-        except sqlite.DatabaseError, e:
+        except sqlite.DatabaseError as e:
             self._on_corrupt(e, sys.exc_info()[2])
             raise
 
@@ -643,7 +623,7 @@ class NoteBookIndex (object):
         # TODO: handle multiple parents
 
         try:
-            self.cur.execute(u"""SELECT nodeid, parentid, basename, mtime
+            self.cur.execute("""SELECT nodeid, parentid, basename, mtime
                                 FROM NodeGraph
                                 WHERE nodeid=?""", (nodeid,))
             row = self.cur.fetchone()
@@ -657,14 +637,14 @@ class NoteBookIndex (object):
                     "basename": row[2],
                     "mtime": row[3]}
             
-        except sqlite.DatabaseError, e:
+        except sqlite.DatabaseError as e:
             self._on_corrupt(e, sys.exc_info()[2])
             raise
 
         
     def has_node(self, nodeid):
         """Returns True if index has node"""
-        self.cur.execute(u"""SELECT nodeid, parentid, basename, mtime
+        self.cur.execute("""SELECT nodeid, parentid, basename, mtime
                              FROM NodeGraph
                              WHERE nodeid=?""", (nodeid,))
         return self.cur.fetchone() is not None
@@ -673,12 +653,12 @@ class NoteBookIndex (object):
     def list_children(self, nodeid):
                 
         try:
-            self.cur.execute(u"""SELECT nodeid, basename
+            self.cur.execute("""SELECT nodeid, basename
                                 FROM NodeGraph
                                 WHERE parentid=?""", (nodeid,))
             return list(self.cur.fetchall())
             
-        except sqlite.DatabaseError, e:
+        except sqlite.DatabaseError as e:
             self._on_corrupt(e, sys.exc_info()[2])
             raise
 
@@ -686,12 +666,12 @@ class NoteBookIndex (object):
     def has_children(self, nodeid):
         
         try:
-            self.cur.execute(u"""SELECT nodeid
+            self.cur.execute("""SELECT nodeid
                                 FROM NodeGraph
                                 WHERE parentid=?""", (nodeid,))
             return self.cur.fetchone() != None
             
-        except sqlite.DatabaseError, e:
+        except sqlite.DatabaseError as e:
             self._on_corrupt(e, sys.exc_info()[2])
             raise
 
@@ -705,14 +685,14 @@ class NoteBookIndex (object):
         try:
             # order titles by exact matches and then alphabetically
             self.cur.execute(
-                u"""SELECT nodeid, value FROM %s WHERE value LIKE ?
+                """SELECT nodeid, value FROM %s WHERE value LIKE ?
                            ORDER BY value != ?, value """ % 
                 self._attrs["title"].get_table_name(),
-                (u"%" + query + u"%", query))
+                ("%" + query + "%", query))
 
             return list(self.cur.fetchall())
 
-        except sqlite.DatabaseError, e:
+        except sqlite.DatabaseError as e:
             self._on_corrupt(e, sys.exc_info()[2])
             raise
 

@@ -1,234 +1,83 @@
-"""
+# Python 3 and PyGObject imports
+import gi
+gi.require_version('Gtk', '4.0')  # Specify GTK 4.0
+from gi.repository import Gtk
 
-    KeepNote
-    Image Resize Dialog
-
-"""
-
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-# pygtk imports
-import pygtk
-pygtk.require('2.0')
-import gtk.glade
-
-# keepnote imports
+# KeepNote imports
 import keepnote
-from keepnote import get_resource
 
-# TODO: separate out error callback
+_ = keepnote.translate
 
+class NewImageDialog:
+    """New Image dialog for KeepNote"""
 
-class ImageResizeDialog (object):
-    """Image Resize dialog """
-
-    def __init__(self, main_window, app_pref):
+    def __init__(self, main_window, app):
         self.main_window = main_window
-        self.app_pref = app_pref
-        self.dialog = None
-        self.image = None
-        self.aspect = True
-        self.owidth, self.oheight = None, None
-        self.init_width, self.init_height = None, None
-        self.ignore_width_changed = 0
-        self.ignore_height_changed = 0
-        self.snap_size = self.app_pref.get(
-            "editors", "general", "image_size_snap_amount", default=50)
-        self.snap_enabled = self.app_pref.get(
-            "editors", "general", "image_size_snap", default=True)
-
-        # widgets
-        self.size_width_scale = None
-        self.size_height_scale = None
+        self.app = app
         self.width_entry = None
         self.height_entry = None
-        self.aspect_check = None
-        self.snap_check = None
-        self.snap_entry = None
+        self.format_entry = None
+        self._response_handler = None
 
-    def on_resize(self, image):
-        """Launch resize dialog"""
-        if not image.is_valid():
-            self.main_window.error(
-                "Cannot resize image that is not properly loaded")
-            return
+    def show(self, callback=None):
+        """Show the dialog and call the callback with (response, format, width, height)"""
+        self._response_handler = callback
 
-        self.xml = gtk.glade.XML(get_resource("rc", "keepnote.glade"),
-                                 domain=keepnote.GETTEXT_DOMAIN)
-        self.dialog = self.xml.get_widget("image_resize_dialog")
-        self.dialog.set_transient_for(self.main_window)
-        self.dialog.connect("response", lambda d, r: self.on_response(r))
+        dialog = Gtk.Dialog(
+            title=_("New Image"),
+            transient_for=self.main_window,
+            modal=True
+        )
 
-        # TODO: convert to run
-        self.dialog.show()
+        # Add buttons using the GTK 4 API
+        dialog.add_button(_("_Cancel"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(_("_OK"), Gtk.ResponseType.OK)
 
-        self.image = image
-        self.aspect = True
-        width, height = image.get_size(True)
-        self.init_width, self.init_height = width, height
-        self.owidth, self.oheight = image.get_original_size()
+        # Create a grid
+        grid = Gtk.Grid()
+        grid.set_row_spacing(6)
+        grid.set_column_spacing(6)
+        dialog.get_content_area().append(grid)
 
-        # get widgets
-        self.width_entry = self.xml.get_widget("width_entry")
-        self.height_entry = self.xml.get_widget("height_entry")
-        self.size_width_scale = self.xml.get_widget("size_width_scale")
-        self.size_height_scale = self.xml.get_widget("size_height_scale")
-        self.aspect_check = self.xml.get_widget("aspect_check")
-        self.snap_check = self.xml.get_widget("img_snap_check")
-        self.snap_entry = self.xml.get_widget("img_snap_amount_entry")
+        # Format label and entry
+        label = Gtk.Label(label=_("format:"))
+        grid.attach(label, 0, 0, 1, 1)
 
-        # populate info
-        self.width_entry.set_text(str(width))
-        self.height_entry.set_text(str(height))
-        self.size_width_scale.set_value(width)
-        self.size_height_scale.set_value(height)
-        self.snap_check.set_active(self.snap_enabled)
-        self.snap_entry.set_text(str(self.snap_size))
+        self.format_entry = Gtk.Entry()
+        grid.attach(self.format_entry, 1, 0, 1, 1)
 
-        # callback
-        self.xml.signal_autoconnect({
-            "on_width_entry_changed":
-            lambda w: self.on_size_changed("width"),
-            "on_height_entry_changed":
-            lambda w: self.on_size_changed("height")})
+        # Width label and entry
+        label = Gtk.Label(label=_("width:"))
+        grid.attach(label, 0, 1, 1, 1)
 
-        self.xml.signal_autoconnect(self)
+        self.width_entry = Gtk.Entry()
+        grid.attach(self.width_entry, 1, 1, 1, 1)
 
-    def get_size(self):
-        """Returns the current size setting of the dialog"""
-        wstr = self.width_entry.get_text()
-        hstr = self.height_entry.get_text()
+        # Height label and entry
+        label = Gtk.Label(label=_("height:"))
+        grid.attach(label, 0, 2, 1, 1)
 
-        try:
-            width, height = int(wstr), int(hstr)
+        self.height_entry = Gtk.Entry()
+        grid.attach(self.height_entry, 1, 2, 1, 1)
 
-            if width <= 0:
-                width = None
-            if height <= 0:
-                height = None
+        # Connect the response signal instead of using dialog.run()
+        dialog.connect("response", self._on_dialog_response)
+        dialog.present()
 
-        except ValueError:
-            width, height = None, None
-        return width, height
-
-    def on_response(self, response):
-        """Callback for a response button in dialog"""
-        if response == gtk.RESPONSE_OK:
-            width, height = self.get_size()
-
-            p = self.app_pref.get("editors", "general")
-            p["image_size_snap"] = self.snap_enabled
-            p["image_size_snap_amount"] = self.snap_size
-
-            if width is not None:
-                self.image.scale(width, height)
-                self.dialog.destroy()
-            else:
-                self.main_window.error(
-                    "Must specify positive integers for image size")
-
-        elif response == gtk.RESPONSE_CANCEL:
-            self.dialog.destroy()
-
-        elif response == gtk.RESPONSE_APPLY:
-            width, height = self.get_size()
-
-            if width is not None:
-                self.image.scale(width, height)
-
-        elif response == gtk.RESPONSE_REJECT:
-            # restore default image size
-            width, height = self.image.get_original_size()
-            self.width_entry.set_text(str(width))
-            self.height_entry.set_text(str(height))
-
-    def set_size(self, dim, value):
-        if dim == "width":
-            if self.ignore_width_changed == 0:
-                self.ignore_width_changed += 1
-                self.width_entry.set_text(value)
-                self.ignore_width_changed -= 1
+    def _on_dialog_response(self, dialog, response):
+        # Retrieve the values if needed
+        if response == Gtk.ResponseType.OK:
+            format_value = self.format_entry.get_text()
+            width_value = self.width_entry.get_text()
+            height_value = self.height_entry.get_text()
+            # Call the callback with the response and values
+            if self._response_handler:
+                self._response_handler(response, format_value, width_value, height_value)
+            # For debugging or logging
+            print(f"Format: {format_value}, Width: {width_value}, Height: {height_value}")
         else:
-            if self.ignore_height_changed == 0:
-                self.ignore_height_changed += 1
-                self.height_entry.set_text(value)
-                self.ignore_height_changed -= 1
+            # Call the callback with the response and None values for cancel
+            if self._response_handler:
+                self._response_handler(response, None, None, None)
 
-    def on_size_changed(self, dim):
-        """Callback when a size changes"""
-        if dim == "width":
-            self.ignore_width_changed += 1
-        else:
-            self.ignore_height_changed += 1
-
-        width, height = self.get_size()
-
-        if self.aspect:
-            if dim == "width" and width is not None:
-                height = int(width / float(self.owidth) * self.oheight)
-                self.size_width_scale.set_value(width)
-                self.set_size("height", str(height))
-
-            elif dim == "height" and height is not None:
-                width = int(height / float(self.oheight) * self.owidth)
-                self.size_height_scale.set_value(height)
-                self.set_size("width", str(width))
-
-        if width is not None and height is not None:
-            self.init_width, self.init_height = width, height
-
-        if dim == "width":
-            self.ignore_width_changed -= 1
-        else:
-            self.ignore_height_changed -= 1
-
-    def on_aspect_check_toggled(self, widget):
-        """Callback when aspect checkbox is toggled"""
-        self.aspect = self.aspect_check.get_active()
-
-    def on_size_width_scale_value_changed(self, scale):
-        """Callback for when scale value changes"""
-        width = int(scale.get_value())
-
-        if self.snap_enabled:
-            snap = self.snap_size
-            width = int((width + snap/2.0) // snap * snap)
-        self.set_size("width", str(width))
-
-    def on_size_height_scale_value_changed(self, scale):
-        """Callback for when scale value changes"""
-        height = int(scale.get_value())
-
-        if self.snap_enabled:
-            snap = self.snap_size
-            height = int((height + snap/2.0) // snap * snap)
-        self.set_size("height", str(height))
-
-    def on_img_snap_check_toggled(self, check):
-        """Callback when snap checkbox is toggled"""
-        self.snap_enabled = self.snap_check.get_active()
-        self.snap_entry.set_sensitive(self.snap_enabled)
-
-    def on_img_snap_entry_changed(self, entry):
-        """Callback when snap text entry changes"""
-        try:
-            self.snap_size = int(self.snap_entry.get_text())
-        except ValueError:
-            pass
+        dialog.destroy()

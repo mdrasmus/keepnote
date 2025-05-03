@@ -4,26 +4,6 @@
     UndoStack for maintaining undo and redo actions
 
 """
-
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
 import sys
 
 from keepnote.linked_list import LinkedList
@@ -48,7 +28,7 @@ def cat_funcs(funcs):
 class UndoStack (object):
     """UndoStack for maintaining undo and redo actions"""
 
-    def __init__(self, maxsize=sys.maxint):
+    def __init__(self, maxsize=sys.maxsize):
         """maxsize -- maximum size of undo list"""
 
         # stacks maintaining (undo,redo) pairs
@@ -138,7 +118,7 @@ class UndoStack (object):
 
         if self._group_counter == 0:
             if len(self._pending_actions) > 0:
-                actions, undos = zip(*self._pending_actions)
+                actions, undos = list(zip(*self._pending_actions))
 
                 self._undo_actions.append((cat_funcs(actions),
                                            cat_funcs(reversed(undos))))

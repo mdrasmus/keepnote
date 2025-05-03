@@ -1,41 +1,13 @@
 """
-
-    KeepNote
-    Safely write to a tempfile before replacing previous file.
-
+KeepNote
+Safely write to a tempfile before replacing previous file.
 """
-
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
 
 import codecs
 import os
 import sys
 import tempfile
-
-
-# NOTE: bypass easy_install's monkey patching of file
-# easy_install does not correctly emulate 'file'
-if type(file) != type:
-    # HACK: this works as long as sys.stdout is not patched
-    file = type(sys.stdout)
-
+import builtins
 
 def open(filename, mode="r", tmp=None, codec=None):
     """
@@ -43,70 +15,78 @@ def open(filename, mode="r", tmp=None, codec=None):
     on close.
 
     filename -- filename to open
-    mode     -- write mode (default: 'w')
-    tmp      -- specify tempfile
-    codec    -- preferred encoding
+    mode     -- file mode (e.g., 'r', 'w', 'rb', 'wb')
+    tmp      -- specify tempfile (optional)
+    codec    -- preferred encoding (ignored in binary mode)
     """
-    stream = SafeFile(filename, mode, tmp)
-
-    if "b" not in mode and codec:
-        if "r" in mode:
-            stream = codecs.getreader(codec)(stream)
-        elif "w" in mode:
-            stream = codecs.getwriter(codec)(stream)
-
+    stream = SafeFile(filename, mode, tmp, codec=codec)
     return stream
 
-
-class SafeFile (file):
-
-    def __init__(self, filename, mode="r", tmp=None):
-        """
-        filename -- filename to open
-        mode     -- write mode (default: 'w')
-        tmp      -- specify tempfile
-        """
-
-        # set tempfile
+class SafeFile:
+    def __init__(self, filename, mode="r", tmp=None, codec=None):
+        # Set tempfile for writing
         if "w" in mode and tmp is None:
-            f, tmp = tempfile.mkstemp(".tmp", filename+"_", dir=".")
+            f, tmp = tempfile.mkstemp(".tmp", os.path.basename(filename) + "_",
+                                    dir=os.path.dirname(filename) or ".")
             os.close(f)
 
         self._tmp = tmp
         self._filename = filename
+        self._mode = mode
+        self._codec = codec
 
-        # open file
-        if self._tmp:
-            file.__init__(self, self._tmp, mode)
+        # Check if binary mode
+        is_binary = "b" in mode
+
+        # Open file with appropriate parameters
+        if is_binary:
+            self.file = builtins.open(
+                self._tmp if self._tmp else filename,
+                mode,
+                buffering=0  # No buffering for binary mode
+            )
         else:
-            file.__init__(self, filename, mode)
+            self.file = builtins.open(
+                self._tmp if self._tmp else filename,
+                mode,
+                buffering=1,  # Line buffering for text mode
+                encoding=codec if codec else "utf-8"
+            )
+
+    def write(self, data):
+        """Write data to the file"""
+        if "b" in self._mode:
+            if not isinstance(data, bytes):
+                raise TypeError("SafeFile.write() expects bytes in binary mode")
+        else:
+            if not isinstance(data, str):
+                raise TypeError("SafeFile.write() expects str in text mode")
+        self.file.write(data)
+
+    def read(self, size=-1):
+        """Read data from the file"""
+        return self.file.read(size)
 
     def close(self):
         """Closes file and moves temp file to final location"""
         try:
-            self.flush()
-            os.fsync(self.fileno())
-        except:
+            self.file.flush()
+            if hasattr(self.file, 'fileno'):
+                os.fsync(self.file.fileno())
+        except Exception:
             pass
-        file.close(self)
 
-        if self._tmp:
-            # NOTE: windows will not allow rename when destination file exists
-            if sys.platform.startswith("win"):
-                if os.path.exists(self._filename):
-                    os.remove(self._filename)
+        self.file.close()
+
+        if self._tmp and "w" in self._mode:
+            if sys.platform.startswith("win") and os.path.exists(self._filename):
+                os.remove(self._filename)
             os.rename(self._tmp, self._filename)
             self._tmp = None
 
     def discard(self):
-        """
-        Close and discard written data.
-
-        Temp file does not replace existing file
-        """
-
-        file.close(self)
-
+        """Close and discard written data"""
+        self.file.close()
         if self._tmp:
             os.remove(self._tmp)
             self._tmp = None
@@ -114,3 +94,9 @@ class SafeFile (file):
     def get_tempfile(self):
         """Returns tempfile filename"""
         return self._tmp
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()

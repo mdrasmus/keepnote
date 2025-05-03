@@ -5,33 +5,14 @@
 
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2011 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
 # python imports
 import sys
 import re
-from HTMLParser import HTMLParser
+from html.parser import HTMLParser
 from xml.sax.saxutils import escape
 
-# keepnote imports
-from keepnote import log_error, log_message
+# keepnote.py imports
+
 
 from .textbuffer_tools import \
     normalize_tags, \
@@ -77,7 +58,7 @@ HTML_HEADER = """<html>
 """
 HTML_FOOTER = "</body></html>"
 
-BULLET_STR = u"\u2022 "
+BULLET_STR = "\u2022 "
 
 JUSTIFY_VALUES = set([
     "left",
@@ -309,8 +290,7 @@ def parse_css_style(stylestr):
             if statement.startswith("font-size"):
                 # font size
                 size = int(float(
-                    "".join(filter(lambda x: x.isdigit() or x == ".",
-                                   statement.split(":")[1]))))
+                    "".join([x for x in statement.split(":")[1] if x.isdigit() or x == "."])))
                 yield "size " + str(size)
 
             elif statement.startswith("font-family"):
@@ -388,7 +368,7 @@ class LiHtmlTagDom (HtmlTagDom):
         self.kind = kind
 
 
-class HtmlError (StandardError):
+class HtmlError (Exception):
     """Error for HTML parsing"""
     pass
 
@@ -908,6 +888,7 @@ class HtmlBuffer (HTMLParser):
     # Reading HTML
 
     def read(self, infile, partial=False, ignore_errors=False):
+        from keepnote import log_error
         """Read from stream infile to populate textbuffer"""
         #self._text_queue = []
         self._within_body = False
@@ -924,7 +905,7 @@ class HtmlBuffer (HTMLParser):
             self.feed(infile.read())
             self.close()
 
-        except Exception, e:
+        except Exception as e:
             log_error(e, sys.exc_info()[2])
             # reraise error if not ignored
             self.close()
@@ -1107,7 +1088,7 @@ class HtmlBuffer (HTMLParser):
         else:
             self._out.write(HTML_HEADER)
         if title:
-            self._out.write(u"<title>%s</title>\n" % escape(title))
+            self._out.write("<title>%s</title>\n" % escape(title))
         self._out.write("</head><body>")
 
     def _write_footer(self, xhtml=True):
@@ -1157,6 +1138,7 @@ class HtmlBuffer (HTMLParser):
         self._out.write(text)
 
     def write_anchor(self, dom, anchor, xhtml=True):
+        from keepnote import  log_message
         """Write an anchor object"""
         for tag_writer in self._tag_writers:
             if isinstance(anchor, tag_writer.tagclass):

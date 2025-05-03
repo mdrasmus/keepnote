@@ -1,120 +1,122 @@
-"""
+# Python 3 and PyGObject imports
+import gi
 
-    KeepNote
-    Drag Drop Testing Dialog
+gi.require_version('Gtk', '4.0')
+from gi.repository import Gtk, Gdk
 
-"""
-
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-# pygtk imports
-import pygtk
-pygtk.require('2.0')
-import gtk.glade
+# KeepNote imports (assuming the keepnote.py module is available)
+import keepnote
 
 
 def parse_utf(text):
-    # TODO: lookup the standard way to do this
+    """Parse UTF-encoded text (UTF-8 or UTF-16)."""
+    if isinstance(text, bytes):
+        if (text[:2] in (b'\xff\xfe', b'\xfe\xff') or
+                (len(text) > 1 and text[1] == 0) or
+                (len(text) > 3 and text[3] == 0)):
+            return text.decode("utf-16")
+        else:
+            return text.decode("utf-8")
+    return text
 
-    if (text[:2] in ('\xff\xfe', '\xfe\xff') or
-            (len(text) > 1 and text[1] == '\x00') or
-            (len(text) > 3 and text[3] == '\x00')):
-        return text.decode("utf16")
-    else:
-        return unicode(text, "utf8")
 
-
-class DragDropTestDialog (object):
+class DragDropTestDialog:
     """Drag and drop testing dialog"""
 
     def __init__(self, main_window):
         self.main_window = main_window
 
     def on_drag_and_drop_test(self):
-        self.drag_win = gtk.Window(gtk.WINDOW_TOPLEVEL)
-        self.drag_win.connect(
-            "delete-event", lambda d, r: self.drag_win.destroy())
-        self.drag_win.drag_dest_set(0, [], gtk.gdk.ACTION_DEFAULT)
-
+        self.drag_win = Gtk.Window()
+        self.drag_win.connect("close-request", lambda w: self.drag_win.destroy())
         self.drag_win.set_default_size(400, 400)
-        vbox = gtk.VBox(False, 0)
-        self.drag_win.add(vbox)
 
-        self.drag_win.mime = gtk.TextView()
-        vbox.pack_start(self.drag_win.mime, False, True, 0)
+        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.drag_win.set_child(vbox)
 
-        self.drag_win.editor = gtk.TextView()
-        self.drag_win.editor.connect(
-            "drag-motion", self.on_drag_and_drop_test_motion)
-        self.drag_win.editor.connect(
-            "drag-data-received", self.on_drag_and_drop_test_data)
-        self.drag_win.editor.connect(
-            "paste-clipboard", self.on_drag_and_drop_test_paste)
-        self.drag_win.editor.set_wrap_mode(gtk.WRAP_WORD)
+        self.drag_win.mime = Gtk.TextView()
+        vbox.append(self.drag_win.mime)
 
-        sw = gtk.ScrolledWindow()
-        sw.set_policy(gtk.POLICY_AUTOMATIC, gtk.POLICY_AUTOMATIC)
-        sw.set_shadow_type(gtk.SHADOW_IN)
-        sw.add(self.drag_win.editor)
-        vbox.pack_start(sw)
+        self.drag_win.editor = Gtk.TextView()
+        self.drag_win.editor.set_wrap_mode(Gtk.WrapMode.WORD)
 
-        self.drag_win.show_all()
+        # Set up drag and drop with Gtk.DropTarget
+        drop_target = Gtk.DropTarget.new(str, Gdk.DragAction.COPY | Gdk.DragAction.MOVE)
+        drop_target.connect("motion", self.on_drag_and_drop_test_motion)
+        drop_target.connect("drop", self.on_drag_and_drop_test_drop)
+        self.drag_win.editor.add_controller(drop_target)
 
-    def on_drag_and_drop_test_motion(self, textview, drag_context,
-                                     x, y, timestamp):
+        # Connect paste clipboard signal
+        self.drag_win.editor.connect("paste-clipboard", self.on_drag_and_drop_test_paste)
+
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        sw.set_child(self.drag_win.editor)
+        vbox.append(sw)
+
+        self.drag_win.show()
+
+    def on_drag_and_drop_test_motion(self, drop_target, x, y):
         buf = self.drag_win.mime.get_buffer()
-        target = buf.get_text(buf.get_start_iter(), buf.get_end_iter())
+        target = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
         if target != "":
-            textview.drag_dest_set_target_list([(target, 0, 0)])
+            # In GTK 4, DropTarget accepts a single type or None; adjust dynamically if needed
+            drop_target.set_gtypes([str])  # We expect string data
+        return Gdk.DragAction.COPY  # Indicate we can accept the drop
 
-    def on_drag_and_drop_test_data(self, textview, drag_context, x, y,
-                                   selection_data, info, eventtime):
-        textview.get_buffer().insert_at_cursor(
-            "drag_context = " + str(drag_context.targets) + "\n")
-        textview.stop_emission("drag-data-received")
-
+    def on_drag_and_drop_test_drop(self, drop_target, value, x, y):
+        # In GTK 4, drop data is passed directly as a value
+        textview = self.drag_win.editor
         buf = textview.get_buffer()
-        buf.insert_at_cursor("type(sel.data) = " +
-                             str(type(selection_data.data)) + "\n")
-        buf.insert_at_cursor("sel.data = " +
-                             repr(selection_data.data)[:1000] + "\n")
-        drag_context.finish(False, False, eventtime)
+
+        # Get formats from the drop target
+        formats = drop_target.get_formats()
+        targets = [fmt for fmt in formats.get_content_types()]  # Get list of mime types
+        buf.insert_at_cursor(f"drop formats = {targets}\n")
+
+        # Handle the dropped data
+        data = value if isinstance(value, str) else str(value)  # Ensure string data
+        buf.insert_at_cursor(f"type(value) = {type(value)}\n")
+        buf.insert_at_cursor(f"value = {repr(data)[:1000]}\n")
+
+        # No need for drag_context.finish in GTK 4; DropTarget handles it
+        return True  # Indicate drop was successful
 
     def on_drag_and_drop_test_paste(self, textview):
-        clipboard = self.main_window.get_clipboard(selection="CLIPBOARD")
-        targets = clipboard.wait_for_targets()
-        textview.get_buffer().insert_at_cursor(
-            "clipboard.targets = " + str(targets) + "\n")
-        textview.stop_emission('paste-clipboard')
+        clipboard = Gtk.Clipboard.get_default(self.main_window.get_display())
+
+        # In GTK 4, clipboard handling is async; use read_text_async
+        def on_clipboard_text(clipboard, result):
+            text = clipboard.read_text_finish(result)
+            buf = self.drag_win.editor.get_buffer()
+            buf.insert_at_cursor(f"clipboard.text = {repr(text)[:1000]}\n")
+            buf.insert_at_cursor(f"type(text) = {type(text)}\n")
 
         buf = self.drag_win.mime.get_buffer()
-        target = buf.get_text(buf.get_start_iter(), buf.get_end_iter())
+        target = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
         if target != "":
-            clipboard.request_contents(
-                target, self.on_drag_and_drop_test_contents)
+            clipboard.read_text_async(None, on_clipboard_text)
 
-    def on_drag_and_drop_test_contents(self, clipboard, selection_data, data):
-        buf = self.drag_win.editor.get_buffer()
-        data = selection_data.data
-        buf.insert_at_cursor("sel.targets = " +
-                             repr(selection_data.get_targets()) + "\n")
-        buf.insert_at_cursor("type(sel.data) = " + str(type(data))+"\n")
-        print "sel.data = " + repr(data)[:1000]+"\n"
-        buf.insert_at_cursor("sel.data = " + repr(data)[:5000] + "\n")
+        # Stop emission not needed in GTK 4 for this case, but we can prevent default paste
+        return True
+
+    def on_drag_and_drop_test_contents(self, clipboard, result, data):
+        # This method is no longer directly used due to async clipboard in GTK 4
+        # Handled in on_clipboard_text callback above
+        pass
+
+
+if __name__ == "__main__":
+    # Minimal test setup (requires a mock main_window)
+    class MockWindow:
+        def get_display(self):
+            return Gdk.Display.get_default()
+
+        def get_clipboard(self, selection=None):
+            return Gtk.Clipboard.get_default(Gdk.Display.get_default())
+
+
+    win = MockWindow()
+    dialog = DragDropTestDialog(win)
+    dialog.on_drag_and_drop_test()
+    Gtk.main()

@@ -2,7 +2,7 @@
 # python imports
 import os
 
-# keepnote imports
+# keepnote.py imports
 from keepnote.notebook import NOTEBOOK_FORMAT_VERSION
 import keepnote.notebook.connection as connlib
 from keepnote.notebook.connection import fs
@@ -71,8 +71,8 @@ class TestConnFS (TestConnBase):
             self.assertIn(key, attr)
 
         # New root node should have no parents or children.
-        self.assertEquals(attr['parentids'], [])
-        self.assertEquals(attr['childrenids'], [])
+        self.assertEqual(attr['parentids'], [])
+        self.assertEqual(attr['childrenids'], [])
 
         # Updating a node should enforce schema required keys.
         conn.update_node(nodeid, {})

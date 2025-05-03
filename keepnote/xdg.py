@@ -1,51 +1,29 @@
 """
 
     Simple implementation of the XDG Base Directory Specification
-
-    http://standards.freedesktop.org/basedir-spec/basedir-spec-0.6.html
-
 """
-
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
 
 # python imports
 import os
 import sys
 
 # constants
-ENV_CONFIG = u"XDG_CONFIG_HOME"
-ENV_CONFIG_DIRS = u"XDG_CONFIG_DIRS"
-ENV_DATA = u"XDG_DATA_HOME"
-ENV_DATA_DIRS = u"XDG_DATA_DIRS"
+ENV_CONFIG = "XDG_CONFIG_HOME"
+ENV_CONFIG_DIRS = "XDG_CONFIG_DIRS"
+ENV_DATA = "XDG_DATA_HOME"
+ENV_DATA_DIRS = "XDG_DATA_DIRS"
 
-DEFAULT_CONFIG_DIR = u".config"
-DEFAULT_CONFIG_DIRS = u"/etc/xdg"
-DEFAULT_DATA_DIR = u".local/share"
-DEFAULT_DATA_DIRS = u"/usr/local/share/:/usr/share/"
+DEFAULT_CONFIG_DIR = ".config"
+DEFAULT_CONFIG_DIRS = "/etc/xdg"
+DEFAULT_DATA_DIR = ".local/share"
+DEFAULT_DATA_DIRS = "/usr/local/share/:/usr/share/"
 
 # global cache
 g_config_dirs = None
 g_data_dirs = None
 
 
-class XdgError (StandardError):
+class XdgError (Exception):
     pass
 
 
@@ -58,11 +36,11 @@ def ensure_unicode(text, encoding="utf8"):
     if text is None:
         return None
 
-    if not isinstance(text, unicode):
+    if not isinstance(text, str):
         if encoding == FS_ENCODING:
-            return unicode(text, sys.getfilesystemencoding())
+            return str(text, sys.getfilesystemencoding())
         else:
-            return unicode(text, encoding)
+            return str(text, encoding)
     return text
 
 
@@ -98,7 +76,7 @@ def get_config_dirs(home=None, cache=True):
         config_dirs = DEFAULT_CONFIG_DIRS
 
     # make config path
-    config_dirs = [config] + config_dirs.split(u":")
+    config_dirs = [config] + config_dirs.split(":")
 
     if cache:
         g_config_dirs = config_dirs
@@ -136,7 +114,7 @@ def get_data_dirs(home=None, cache=True):
         data_dirs = DEFAULT_DATA_DIRS
 
     # make data path
-    data_dirs = [data] + data_dirs.split(u":")
+    data_dirs = [data] + data_dirs.split(":")
 
     if cache:
         g_data_dirs = data_dirs
@@ -199,7 +177,7 @@ def make_config_dir(dirname, config_dirs=None,
     config_dir = os.path.join(config_dirs[0], dirname)
 
     if not os.path.exists(config_dir):
-        os.makedirs(config_dir, mode=0700)
+        os.makedirs(config_dir, mode=0o700)
 
 
 def make_data_dir(dirname, data_dirs=None,
@@ -212,4 +190,4 @@ def make_data_dir(dirname, data_dirs=None,
     data_dir = os.path.join(data_dirs[0], dirname)
 
     if not os.path.exists(data_dir):
-        os.makedirs(data_dir, mode=0700)
+        os.makedirs(data_dir, mode=0o700)

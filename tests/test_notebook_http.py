@@ -1,7 +1,7 @@
 import json
 import socket
-import thread
-import urllib
+import _thread
+import urllib.request, urllib.parse, urllib.error
 
 from keepnote import notebook as notebooklib
 from keepnote.notebook.connection.http import NoteBookConnectionHttp
@@ -37,7 +37,7 @@ class TestHttp(TestConnBase):
         self.port = 8123
         url = "http://%s:%d/notebook/" % (host, self.port)
         server = BaseNoteBookHttpServer(self.conn, port=self.port)
-        thread.start_new_thread(server.serve_forever, ())
+        _thread.start_new_thread(server.serve_forever, ())
 
         # Connect to server.
         self.conn2 = NoteBookConnectionHttp()
@@ -67,7 +67,7 @@ class TestHttp(TestConnBase):
         self.port = 8124
         url = "http://%s:%d/notebook/" % (host, self.port)
         server = NoteBookHttpServer(self.conn, port=self.port)
-        thread.start_new_thread(server.serve_forever, ())
+        _thread.start_new_thread(server.serve_forever, ())
 
         # Connect to server.
         self.conn2 = NoteBookConnectionHttp()
@@ -79,9 +79,9 @@ class TestHttp(TestConnBase):
             "key1": 123,
             "key2": 456,
         }
-        data = urllib.urlopen(url + 'nodes/', json.dumps(attr)).read()
+        data = urllib.request.urlopen(url + 'nodes/', json.dumps(attr)).read()
         nodeid = json.loads(data)['nodeid']
-        data = urllib.urlopen(url + 'nodes/%s' % nodeid).read()
+        data = urllib.request.urlopen(url + 'nodes/%s' % nodeid).read()
         attr2 = json.loads(data)
         attr['nodeid'] = nodeid
         self.assertEqual(attr, attr2)

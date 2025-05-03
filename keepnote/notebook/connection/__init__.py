@@ -6,42 +6,23 @@
 
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2011 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-import urlparse
+import urllib.parse
 
 
 #=============================================================================
 # errors
 
 
-class ConnectionError (StandardError):
+class ConnectionError (Exception):
     def __init__(self, msg="", error=None):
-        StandardError.__init__(self, msg)
+        Exception.__init__(self, msg)
         self.error = error
 
     def repr(self):
         if self.error is not None:
-            return StandardError.repr(self) + ": " + repr(self.error)
+            return Exception.repr(self) + ": " + repr(self.error)
         else:
-            return StandardError.repr(self)
+            return Exception.repr(self)
 
 
 class UnknownNode (ConnectionError):
@@ -381,7 +362,7 @@ class NoteBookConnections (object):
         if "://" not in url:
             proto = "file"
         else:
-            parts = urlparse.urlsplit(url)
+            parts = urllib.parse.urlsplit(url)
             proto = parts.scheme if parts.scheme else "file"
         return proto
 

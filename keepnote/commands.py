@@ -5,39 +5,20 @@
 
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2011 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
 # python libs
 import errno
 import os
 import random
 import socket
 import sys
-import thread
+import _thread
 
-# keepnote libs
+# keepnote.py libs
 import keepnote
 
 
 # constants
-KEEPNOTE_HEADER = "keepnote\n"
+KEEPNOTE_HEADER = "keepnote.py\n"
 #KEEPNOTE_EOF = "\x00"
 #KEEPNOTE_ESCAPE = "\xff"
 
@@ -61,13 +42,13 @@ def get_lock_file(lockfile):
     while True:
         try:
             # try to create file with exclusive access
-            fd = os.open(lockfile, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0600)
+            fd = os.open(lockfile, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
 
             # creation succeeded, we have the lock
             acquire = True
             break
 
-        except OSError, e:
+        except OSError as e:
             if e.errno != errno.EEXIST:
                 # unknown error, re-raise
                 raise
@@ -79,7 +60,7 @@ def get_lock_file(lockfile):
                 acquire = False
                 break
 
-            except OSError, e:
+            except OSError as e:
                 if e.errno != errno.ENOENT:
                     # unknown error, re-raise
                     raise
@@ -130,8 +111,8 @@ def open_socket(port=None, start_port=4000, end_port=10000, tries=10):
             s.bind(("localhost", port2))
             s.listen(1)
             break
-        except socket.error, e:
-            print >>sys.stderr, "could not open socket:", str(e)
+        except socket.error as e:
+            print("could not open socket:", str(e), file=sys.stderr)
             port2 = None
 
     if port2 is None:
@@ -156,7 +137,7 @@ def listen_commands(sock, connfunc, args):
         except socket.error:
             continue
 
-        thread.start_new_thread(connfunc, (conn, addr) + args)
+        _thread.start_new_thread(connfunc, (conn, addr) + args)
 
 
 def process_connection(conn, addr, passwd, execfunc):
@@ -201,9 +182,9 @@ def process_connection(conn, addr, passwd, execfunc):
         conn.shutdown(socket.SHUT_RDWR)
         conn.close()
 
-    except socket.error, e:
+    except socket.error as e:
         # socket error, close connection
-        print >>sys.stderr, e, ": error with connection"
+        print(e, ": error with connection", file=sys.stderr)
         conn.close()
 
 
@@ -251,7 +232,7 @@ def escape(text):
 def split_args(text):
     args = []
     last = 0
-    for i in xrange(len(text)):
+    for i in range(len(text)):
         if text[i] == " " and (i == 0 or text[i-1] != "\\"):
             args.append(text[last:i])
             last = i + 1
@@ -297,7 +278,7 @@ class CommandExecutor (object):
         self._execfunc = execfunc
 
         # start listening to socket for remote commands
-        thread.start_new_thread(listen_commands,
+        _thread.start_new_thread(listen_commands,
                                 (sock, process_connection, (passwd,
                                                             self.execute)))
 
@@ -401,139 +382,3 @@ def get_command_executor(func, port=None):
         cmd_exec = CommandExecutor()
 
     return main_proc, cmd_exec
-
-
-#=============================================================================
-# old code
-
-'''
-# TODO: maybe not needed
-class QuotedOutput (object):
-    def __init__(self, out):
-        self.__out = out
-        self.mode = out.mode
-
-    def write(self, text):
-        for c in format_result(text):
-            self.__out.write(c)
-
-    def closed(self):
-        return self.__out.closed()
-
-    def flush(self):
-        self.__out.flush()
-
-# TODO: maybe not needed
-def format_result(result):
-
-    for c in result:
-        if c == KEEPNOTE_EOF or c == KEEPNOTE_ESCAPE:
-            yield KEEPNOTE_ESCAPE
-        yield c
-
-# TODO: maybe not needed
-def parse_result(result):
-    """
-    Parse result text
-
-    The end of the socket stream is determined by this syntax
-
-    Let $ be \x00
-    Let \ be \xff
-
-    abc$          =>  abc
-    abc\$def$     =>  abc$def
-    abc\\$        =>  abc\
-    abcd\\\$def$  =>  abc\$def
-
-    """
-
-    escape = False
-
-    for c in result:
-        if not escape and c == KEEPNOTE_ESCAPE:
-            # begin escape mode, next char
-            escape = True
-            continue
-        else:
-            # end escape mode
-            escape = False
-
-        if not escape and c == KEEPNOTE_EOF:
-            # end of file
-            break
-
-        # output char
-        yield c
-
-'''
-
-
-'''
-# dbus
-try:
-    import dbus
-    import dbus.bus
-    import dbus.service
-    import dbus.mainloop.glib
-
-except ImportError:
-    dbus = None
-
-
-APP_NAME = "org.ods.rasm.KeepNote"
-
-
-
-class SimpleCommandExecutor (object):
-    def __init__(self, exec_func):
-        self.app = None
-        self.exec_func = exec_func
-
-    def set_app(self, app):
-        self.app = app
-
-    def execute(self, argv):
-        if self.app:
-            self.exec_func(self.app, argv)
-
-
-if dbus:
-    class CommandExecutor (dbus.service.Object):
-        def __init__(self, bus, path, name, exec_func):
-            dbus.service.Object.__init__(self, bus, path, name)
-            self.app = None
-            self.exec_func = exec_func
-
-        def set_app(self, app):
-            self.app = app
-
-        @dbus.service.method(APP_NAME, in_signature='as', out_signature='')
-        def execute(self, argv):
-            # send command to app
-
-            if self.app:
-                self.exec_func(self.app, argv)
-
-
-def get_command_executor(listen, exec_func):
-
-    # setup dbus
-    if not dbus or not listen:
-        return True, SimpleCommandExecutor(exec_func)
-
-    # setup glib as main loop
-    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
-
-    # get bus session
-    bus = dbus.SessionBus()
-
-    # test to see if KeepNote is already running
-    if bus.request_name(APP_NAME, dbus.bus.NAME_FLAG_DO_NOT_QUEUE) != \
-       dbus.bus.REQUEST_NAME_REPLY_EXISTS:
-        return True, CommandExecutor(bus, '/', APP_NAME, exec_func)
-    else:
-        obj = bus.get_object(APP_NAME, "/")
-        ce = dbus.Interface(obj, APP_NAME)
-        return False, ce
-'''

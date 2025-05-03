@@ -6,25 +6,6 @@
 
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2011 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
 # python imports
 import logging
 import os
@@ -32,7 +13,7 @@ import shutil
 import re
 import uuid
 
-# keepnote imports
+# keepnote.py imports
 from keepnote import sqlitedict
 from keepnote import trans
 from keepnote.notebook.connection import NodeExists
@@ -49,13 +30,13 @@ logging.getLogger('sqlitedict').setLevel(level=logging.WARNING)
 
 
 # constants
-XML_HEADER = u"""\
+XML_HEADER = """\
 <?xml version="1.0" encoding="UTF-8"?>
 """
 
-NODE_META_FILE = u"node.xml"
-NOTEBOOK_META_DIR = u"__NOTEBOOK__"
-NODEDIR = u"nodes"
+NODE_META_FILE = "node.xml"
+NOTEBOOK_META_DIR = "__NOTEBOOK__"
+NODEDIR = "nodes"
 MAX_LEN_NODE_FILENAME = 40
 NULL = object()
 
@@ -79,7 +60,7 @@ class NodeFSSimple(object):
     VALID_REGEX = re.compile(r'^[a-z0-9_\-., "\']+$')
 
     def __init__(self, rootpath):
-        self._rootpath = unicode(rootpath)
+        self._rootpath = str(rootpath)
         self._fansize = 2
 
     def _is_valid(self, nodeid):
@@ -251,7 +232,7 @@ class NodeFS(NodeFSStandard):
         # Determine alternate nodeid for this nonstandard nodeid.
         alt_nodeid = self._index.get(nodeid, None)
         if not alt_nodeid:
-            alt_nodeid = unicode(uuid.uuid4())
+            alt_nodeid = str(uuid.uuid4())
             self._index[nodeid] = alt_nodeid
             self._index_alt[alt_nodeid] = nodeid
             self._index.commit()

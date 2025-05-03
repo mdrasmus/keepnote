@@ -1,39 +1,11 @@
-"""
-
-    KeepNote
-    Update notebook dialog
-
-"""
-
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-# python imports
+# Python 3 and PyGObject imports
 import sys
 import shutil
+import gi
+gi.require_version('Gtk', '4.0')  # Specify GTK 4.0
+from gi.repository import Gtk
 
-# pygtk imports
-import pygtk
-pygtk.require('2.0')
-import gtk.glade
-
-# keepnote imports
+# KeepNote imports
 import keepnote
 from keepnote import unicode_gtk
 from keepnote.gui import dialog_wait
@@ -44,44 +16,56 @@ from keepnote.gui import get_resource, FileChooserDialog
 
 _ = keepnote.translate
 
-
 MESSAGE_TEXT = _("This notebook has format version %d and must be updated to "
                  "version %d before opening.")
 
-
-class UpdateNoteBookDialog (object):
-    """Updates a notebook"""
+class UpdateNoteBookDialog:
+    """Dialog for updating a notebook to a newer format version"""
 
     def __init__(self, app, main_window):
         self.main_window = main_window
         self.app = app
+        self.builder = None
+        self.dialog = None
+        self.text = None
+        self.saved = None
 
     def show(self, notebook_filename, version=None, task=None):
-        self.xml = gtk.glade.XML(get_resource("rc", "keepnote.glade"),
-                                 "update_notebook_dialog",
-                                 keepnote.GETTEXT_DOMAIN)
-        self.dialog = self.xml.get_widget("update_notebook_dialog")
-        self.xml.signal_autoconnect(self)
-        self.dialog.connect("close", lambda w:
-                            self.dialog.response(gtk.RESPONSE_CANCEL))
+        """Show the dialog to update the notebook"""
+        # Load the UI file (replacing Glade with a GTK 4 UI file)
+        self.builder = Gtk.Builder()
+        self.builder.add_from_file(get_resource("rc", "keepnote.py.ui"))  # Update to .ui file
+        self.builder.set_translation_domain(keepnote.GETTEXT_DOMAIN)
+        self.dialog = self.builder.get_object("update_notebook_dialog")
+        # Add error handling to ensure dialog exists
+        if self.dialog is None:
+            print("Error: update_notebook_dialog not found in keepnote.py.ui")
+            return False
+
         self.dialog.set_transient_for(self.main_window)
 
-        self.text = self.xml.get_widget("update_message_label")
-        self.saved = self.xml.get_widget("save_backup_check")
+        # Get widgets
+        self.text = self.builder.get_object("update_message_label")
+        self.saved = self.builder.get_object("save_backup_check")
 
+        # Connect dialog buttons (assuming the .ui file defines these)
+        self.builder.get_object("cancel_button").connect("clicked", lambda w: self.dialog.response(Gtk.ResponseType.CANCEL))
+        self.builder.get_object("ok_button").connect("clicked", lambda w: self.dialog.response(Gtk.ResponseType.OK))
+
+        # Determine the notebook version
         if version is None:
             version = notebooklib.get_notebook_version(notebook_filename)
 
-        self.text.set_text(MESSAGE_TEXT %
-                           (version,
-                            notebooklib.NOTEBOOK_FORMAT_VERSION))
+        # Set the message text
+        self.text.set_label(MESSAGE_TEXT % (version, notebooklib.NOTEBOOK_FORMAT_VERSION))
 
+        # Run the dialog
         ret = False
+        self.dialog.present()
         response = self.dialog.run()
 
-        if response == gtk.RESPONSE_OK:
-
-            # do backup
+        if response == Gtk.ResponseType.OK:
+            # Do backup if selected
             if self.saved.get_active():
                 if not self.backup(notebook_filename):
                     self.dialog.destroy()
@@ -89,19 +73,16 @@ class UpdateNoteBookDialog (object):
 
             self.dialog.destroy()
 
-            # do update
+            # Perform the update
             def func(task):
-                update.update_notebook(
-                    notebook_filename,
-                    notebooklib.NOTEBOOK_FORMAT_VERSION)
+                update.update_notebook(notebook_filename, notebooklib.NOTEBOOK_FORMAT_VERSION)
 
-            # TODO: reuse existing task
+            # Create a new task if none provided
             task = tasklib.Task(func)
             dialog2 = dialog_wait.WaitDialog(self.main_window)
-            dialog2.show(_("Updating Notebook"),
-                         _("Updating notebook..."),
-                         task, cancel=False)
+            dialog2.show(_("Updating Notebook"), _("Updating notebook..."), task, cancel=False)
 
+            # Check the result of the update
             ret = not task.aborted()
             ty, err, tb = task.exc_info()
             if err:
@@ -110,52 +91,60 @@ class UpdateNoteBookDialog (object):
         else:
             self.dialog.destroy()
 
+        # Show success message if update was successful
         if ret:
-            self.app.message(_("Notebook updated successfully"),
-                             _("Notebook Update Complete"),
-                             self.main_window)
+            self.app.message(
+                _("Notebook updated successfully"),
+                _("Notebook Update Complete"),
+                self.main_window
+            )
 
         return ret
 
     def backup(self, notebook_filename):
-
+        """Backup the notebook before updating"""
         dialog = FileChooserDialog(
             _("Choose Backup Notebook Name"),
             self.main_window,
-            action=gtk.FILE_CHOOSER_ACTION_SAVE,  # CREATE_FOLDER,
-            buttons=(_("Cancel"), gtk.RESPONSE_CANCEL,
-                     _("Backup"), gtk.RESPONSE_OK),
+            action=Gtk.FileChooserAction.SAVE,
+            buttons=(
+                _("Cancel"), Gtk.ResponseType.CANCEL,
+                _("Backup"), Gtk.ResponseType.OK
+            ),
             app=self.app,
-            persistent_path="new_notebook_path")
+            persistent_path="new_notebook_path"
+        )
 
+        dialog.present()
         response = dialog.run()
-
         new_filename = dialog.get_filename()
         dialog.destroy()
 
-        if response == gtk.RESPONSE_OK and new_filename:
+        if response == Gtk.ResponseType.OK and new_filename:
             new_filename = unicode_gtk(new_filename)
 
             def func(task):
                 try:
                     shutil.copytree(notebook_filename, new_filename)
-                except Exception, e:
-                    print >>sys.stderr, e
-                    print >>sys.stderr, "'%s' '%s'" % (notebook_filename,
-                                                       new_filename)
+                except Exception as e:
+                    print(e, file=sys.stderr)
+                    print(f"'{notebook_filename}' '{new_filename}'", file=sys.stderr)
                     raise
+
             task = tasklib.Task(func)
             dialog2 = dialog_wait.WaitDialog(self.dialog)
-            dialog2.show(_("Backing Up Notebook"),
-                         _("Backing up old notebook..."),
-                         task, cancel=False)
+            dialog2.show(
+                _("Backing Up Notebook"),
+                _("Backing up old notebook..."),
+                task,
+                cancel=False
+            )
 
-            # handle errors
+            # Handle errors
             if task.aborted():
                 ty, err, tb = task.exc_info()
                 if err:
-                    self.main_window.error(_("Error occurred during backup."),
-                                           err, tb)
+                    self.main_window.error(_("Error occurred during backup."), err, tb)
                 else:
                     self.main_window.error(_("Backup canceled."))
                 return False

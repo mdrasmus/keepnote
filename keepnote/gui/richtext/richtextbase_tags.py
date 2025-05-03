@@ -1,50 +1,23 @@
 """
-
-    KeepNote
-    RichText base classes for tags
-
+KeepNote
+RichText base classes for tags
 """
+import gi
+gi.require_version('Gtk', '4.0')
+# PyGObject imports (GTK 4)
+from gi.repository import Gtk
 
+# Tag table and tags
+class RichTextBaseTagTable(Gtk.TextTagTable):
+    """A tag table for a RichTextBuffer
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-# pygtk imports
-import pygtk
-pygtk.require('2.0')
-import gtk
-
-
-#=============================================================================
-# tags and tag table
-
-
-class RichTextBaseTagTable (gtk.TextTagTable):
-    """A tag table for a RichTextBuffer"""
-
-    # Class Tags:
-    # Class tags cannot overlap any other tag of the same class.
-    # example: a piece of text cannot have two colors, two families,
-    # two sizes, or two justifications.
-
+    Class Tags:
+    Class tags cannot overlap any other tag of the same class.
+    example: a piece of text cannot have two colors, two families,
+    two sizes, or two justifications.
+    """
     def __init__(self):
-        gtk.TextTagTable.__init__(self)
+        super().__init__()
 
         self._tag_classes = {}
         self._tag2class = {}
@@ -61,12 +34,13 @@ class RichTextBaseTagTable (gtk.TextTagTable):
             self._buffers.remove(buf)
 
     def remove(self, tag):
-        gtk.TextTagTable.remove(self, tag)
+        super().remove(tag)
         if tag in self._expiring_tags:
             self._expiring_tags.remove(tag)
-        cls = self._tag2class[tag]
-        del self._tag2class[tag]
-        cls.tags.remove(tag)
+        cls = self._tag2class.get(tag)
+        if cls:
+            del self._tag2class[tag]
+            cls.tags.remove(tag)
 
     def new_tag_class(self, class_name, class_type, exclusive=True):
         """Create a new RichTextTag class for RichTextBaseTagTable"""
@@ -97,15 +71,13 @@ class RichTextBaseTagTable (gtk.TextTagTable):
 
     def lookup(self, name):
         """Lookup any tag, create it if needed"""
-
-        # test to see if name is directly in table
-        #  modifications and justifications are directly stored
-        tag = gtk.TextTagTable.lookup(self, name)
+        # Test to see if name is directly in table
+        tag = super().lookup(name)
         if tag:
             return tag
 
-        # make tag from scratch
-        for tag_class in self._tag_classes.itervalues():
+        # Make tag from scratch
+        for tag_class in self._tag_classes.values():
             if tag_class.class_type.is_name(name):
                 tag = tag_class.class_type.make_from_name(name)
                 self.tag_class_add(tag_class.name, tag)
@@ -120,17 +92,12 @@ class RichTextBaseTagTable (gtk.TextTagTable):
 
     def gc(self):
         """Garbage collect"""
-
         if self.get_size() > self._next_gc_size:
-
-            #print "before", self.get_size()
-
             saved = set()
 
-            # test to see if any expiring texttags have completely expired
+            # Test to see if any expiring texttags have completely expired
             for buf in self._buffers:
-
-                # scan buffer for all present tags
+                # Scan buffer for all present tags
                 it = buf.get_start_iter()
                 o = it.get_offset()
                 while True:
@@ -143,7 +110,7 @@ class RichTextBaseTagTable (gtk.TextTagTable):
                         break
                     o = it.get_offset()
 
-            # remove expired tags
+            # Remove expired tags
             remove = []
             for tag in self._expiring_tags:
                 if tag not in saved:
@@ -153,23 +120,14 @@ class RichTextBaseTagTable (gtk.TextTagTable):
 
             self._next_gc_size = self.get_size() + self._gc_size_step
 
-            #def func(x, data):
-            #    print "tab", x.get_property("name")
-            #self.foreach(func)
-
-            #print "after", self.get_size()
-
-
-class RichTextTagClass (object):
+class RichTextTagClass(object):
     """
     A class of tags that specify the same attribute
 
     Class tags cannot overlap any other tag of the same class.
     example: a piece of text cannot have two colors, two families,
     two sizes, or two justifications.
-
     """
-
     def __init__(self, name, class_type, exclusive=True):
         """
         name:        name of the class of tags (i.e. "family", "fg_color")
@@ -181,14 +139,13 @@ class RichTextTagClass (object):
         self.class_type = class_type
         self.exclusive = exclusive
 
-
-class RichTextTag (gtk.TextTag):
+class RichTextTag(Gtk.TextTag):
     """A TextTag in a RichTextBuffer"""
-    def __init__(self, name, **kargs):
-        gtk.TextTag.__init__(self, name)
+    def __init__(self, name, **kwargs):
+        super().__init__(name=name)
         self._count = 0
 
-        for key, val in kargs.iteritems():
+        for key, val in kwargs.items():
             self.set_property(key.replace("_", "-"), val)
 
     def expires(self):
@@ -220,3 +177,31 @@ class RichTextTag (gtk.TextTag):
     @classmethod
     def make_from_name(cls, tag_name):
         return cls(cls.get_value(tag_name))
+
+class RichTextTagTable(Gtk.TextTagTable):
+    def __init__(self):
+        super().__init__()
+        self._buffers = []
+
+    def add_textbuffer(self, buffer):
+        self._buffers.append(buffer)
+# Example usage (optional, for testing)
+if __name__ == "__main__":
+    win = Gtk.Window()
+    textview = Gtk.TextView()
+    buffer = textview.get_buffer()
+    tag_table = RichTextBaseTagTable()
+    buffer.set_tag_table(tag_table)
+
+    # Add a simple tag class and tag for testing
+    tag_table.new_tag_class("test", RichTextTag, exclusive=True)
+    test_tag = tag_table.tag_class_add("test", RichTextTag("test-bold", weight=700))
+
+    buffer.insert(buffer.get_start_iter(), "Hello, world!", -1)
+    start, end = buffer.get_bounds()
+    buffer.apply_tag(test_tag, start, end)
+
+    win.set_child(textview)
+    win.connect("close-request", Gtk.main_quit)
+    win.show()
+    Gtk.main()

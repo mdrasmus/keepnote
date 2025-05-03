@@ -5,31 +5,12 @@
     Command-line basic commands
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2011 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
 
 # python imports
 import sys
-import thread
+import _thread
 
-# keepnote imports
+# keepnote.py imports
 import keepnote
 from keepnote import AppCommand
 import keepnote.notebook
@@ -64,7 +45,7 @@ class Extension (keepnote.gui.extension.Extension):
 
 
     def get_depends(self):
-        return [("keepnote", ">=", (0, 7, 6))]
+        return [("keepnote.py", ">=", (0, 7, 6))]
 
 
     def on_enabled(self, enabled):
@@ -75,7 +56,7 @@ class Extension (keepnote.gui.extension.Extension):
                     continue
                 try:
                     self.app.add_command(command)
-                except Exception, e:
+                except Exception as e:
                     self.app.error("Could not add command '%s'" % command.name,
                                    e, sys.exc_info()[2])
 
@@ -90,7 +71,7 @@ class Extension (keepnote.gui.extension.Extension):
     def start_http(self, app, args):
 
         port = int(args[1])
-        notebook_path = unicode(args[2])
+        notebook_path = str(args[2])
 
         # connect to notebook on disk
         conn = NoteBookConnectionFS()
@@ -107,7 +88,7 @@ class Extension (keepnote.gui.extension.Extension):
         self._ports[port] = server
 
         keepnote.log_message("starting server:\n%s\n" % url)
-        thread.start_new_thread(server.serve_forever, ())
+        _thread.start_new_thread(server.serve_forever, ())
 
         if host == "localhost":
             keepnote.log_message("NOTE: server is local only.  Use ssh port forwarding for security.\n")

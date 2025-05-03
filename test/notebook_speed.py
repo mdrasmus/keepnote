@@ -1,9 +1,9 @@
 
-from testing import *
+from .testing import *
 
-import os, shutil, unittest, thread, threading, traceback, sys, time
+import os, shutil, unittest, _thread, threading, traceback, sys, time
 
-# keepnote imports
+# keepnote.py imports
 import keepnote
 from keepnote import notebook
 
@@ -19,7 +19,7 @@ class Speed (unittest.TestCase):
     def test_open(self):
 
         filename = "test/data/notebook-v6"
-        app = keepnote.KeepNote("keepnote")
+        app = keepnote.KeepNote("keepnote.py")
 
         start = time.time()
         book = app.get_notebook(filename)
@@ -30,7 +30,7 @@ class Speed (unittest.TestCase):
         walk(book)
         
         t = time.time() - start
-        print "seconds: ", t
+        print("seconds: ", t)
         book.close()
         
 
@@ -47,13 +47,13 @@ class Speed (unittest.TestCase):
         start = time.time()
 
         n = book.get_node_by_id("76363514-ac2c-4090-a348-58aa1721db68")
-        print n
+        print(n)
         for i in range(100):
-            print i
+            print(i)
             notebook.new_page(n, str(i))
 
         t = time.time() - start
-        print "seconds: ", t
+        print("seconds: ", t)
         book.close()
 
 

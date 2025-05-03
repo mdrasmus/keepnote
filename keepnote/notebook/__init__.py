@@ -5,36 +5,17 @@
 
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2011 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
 # python imports
 import mimetypes
 import os
 import sys
 import re
-import urlparse
-import urllib2
+import urllib.parse
+import urllib.request, urllib.error, urllib.parse
 import uuid
 import xml.etree.cElementTree as ET
 
-# keepnote imports
+# keepnote.py imports
 from keepnote.listening import Listeners
 from keepnote.timestamp import get_timestamp
 from keepnote import trans
@@ -50,7 +31,8 @@ import keepnote
 from keepnote.notebook.connection.fs import get_valid_unique_filename
 from keepnote.notebook.connection.fs import index as notebook_index
 from keepnote.notebook import sync
-
+import logging
+logging.basicConfig(filename="keepnote_debug.log", level=logging.DEBUG)
 # pyflakes import
 get_valid_unique_filename
 
@@ -62,46 +44,46 @@ _ = trans.translate
 # NOTE: the <?xml ?> header is left off to keep it compatiable with IE,
 # for the time being.
 # constants
-NOTE_HEADER = u"""\
+NOTE_HEADER = """\
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" """ + """\
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml"><body>"""
-NOTE_FOOTER = u"</body></html>"
+NOTE_FOOTER = "</body></html>"
 BLANK_NOTE = NOTE_HEADER + NOTE_FOOTER
 
 
 NOTEBOOK_FORMAT_VERSION = 6
 ELEMENT_NODE = 1
-PAGE_DATA_FILE = u"page.html"
-PREF_FILE = u"notebook.nbk"
-NOTEBOOK_META_DIR = u"__NOTEBOOK__"
-NOTEBOOK_ICON_DIR = u"icons"
-TRASH_DIR = u"__TRASH__"
-TRASH_NAME = u"Trash"
-DEFAULT_PAGE_NAME = u"New Page"
-DEFAULT_DIR_NAME = u"New Folder"
+PAGE_DATA_FILE = "page.html"
+PREF_FILE = "notebook.nbk"
+NOTEBOOK_META_DIR = "__NOTEBOOK__"
+NOTEBOOK_ICON_DIR = "icons"
+TRASH_DIR = "__TRASH__"
+TRASH_NAME = "Trash"
+DEFAULT_PAGE_NAME = "New Page"
+DEFAULT_DIR_NAME = "New Folder"
 
 # content types
-CONTENT_TYPE_PAGE = u"text/xhtml+xml"
+CONTENT_TYPE_PAGE = "text/xhtml+xml"
 #CONTENT_TYPE_PLAIN_TEXT = "text/plain"
-CONTENT_TYPE_TRASH = u"application/x-notebook-trash"
-CONTENT_TYPE_DIR = u"application/x-notebook-dir"
-CONTENT_TYPE_UNKNOWN = u"application/x-notebook-unknown"
+CONTENT_TYPE_TRASH = "application/x-notebook-trash"
+CONTENT_TYPE_DIR = "application/x-notebook-dir"
+CONTENT_TYPE_UNKNOWN = "application/x-notebook-unknown"
 
 NULL = object()
 
 # the node id of the implied root of all nodes everywhere
-UNIVERSAL_ROOT = u"b810760f-f246-4e42-aebb-50ce51c3d1ed"
+UNIVERSAL_ROOT = "b810760f-f246-4e42-aebb-50ce51c3d1ed"
 
 
 #=============================================================================
 # common filesystem functions
 
-def get_unique_filename(path, filename, ext=u"", sep=u" ", number=2,
+def get_unique_filename(path, filename, ext="", sep=" ", number=2,
                         return_number=False, use_number=False):
     """Returns a unique version of a filename for a given directory"""
 
-    if path != u"":
+    if path != "":
         assert os.path.exists(path), path
 
     # try the given filename
@@ -113,13 +95,13 @@ def get_unique_filename(path, filename, ext=u"", sep=u" ", number=2,
     # try numbered suffixes
     i = number
     while True:
-        newname = os.path.join(path, filename + sep + unicode(i) + ext)
+        newname = os.path.join(path, filename + sep + str(i) + ext)
         if not os.path.exists(newname):
             return (newname, i) if return_number else newname
         i += 1
 
 
-def get_unique_filename_list(filenames, filename, ext=u"", sep=u" ", number=2,
+def get_unique_filename_list(filenames, filename, ext="", sep=" ", number=2,
                              return_number=False, use_number=False):
     """Returns a unique filename for a given list of existing files"""
     filenames = set(filenames)
@@ -133,7 +115,7 @@ def get_unique_filename_list(filenames, filename, ext=u"", sep=u" ", number=2,
     # try numbered suffixes
     i = number
     while True:
-        newname = filename + sep + unicode(i) + ext
+        newname = filename + sep + str(i) + ext
         if newname not in filenames:
             return (newname, i) if return_number else newname
         i += 1
@@ -196,11 +178,11 @@ def normalize_notebook_dirname(filename, longpath=None):
 #=============================================================================
 # HTML functions
 
-TAG_PATTERN = re.compile(u"<[^>]*>")
+TAG_PATTERN = re.compile("<[^>]*>")
 
 
 def strip_tags(line):
-    return re.sub(TAG_PATTERN, u"", line)
+    return re.sub(TAG_PATTERN, "", line)
 
 
 def read_data_as_plain_text(infile):
@@ -234,15 +216,19 @@ def read_data_as_plain_text(infile):
 
 def get_notebook_version(filename):
     """Read the version of a notebook from its preference file"""
-
     if os.path.isdir(filename):
         filename = get_pref_file(filename)
 
+    # Check if the file exists before attempting to read it
+    if not os.path.exists(filename):
+        keepnote.log_message(f"Notebook preference file '{filename}' not found. Assuming default version {NOTEBOOK_FORMAT_VERSION}.\n")
+        return NOTEBOOK_FORMAT_VERSION
+
     try:
         tree = ET.ElementTree(file=filename)
-    except IOError, e:
+    except IOError as e:
         raise NoteBookError(_("Cannot read notebook preferences"), e)
-    except Exception, e:
+    except Exception as e:
         raise NoteBookError(_("Notebook preference data is corrupt"), e)
 
     return get_notebook_version_etree(tree)
@@ -268,17 +254,17 @@ def get_notebook_version_etree(tree):
 
 def new_nodeid():
     """Generate a new node id"""
-    return unicode(uuid.uuid4())
+    return str(uuid.uuid4())
 
 
-def get_node_url(nodeid, host=u""):
+def get_node_url(nodeid, host=""):
     """Get URL for a nodeid"""
-    return u"nbk://%s/%s" % (host, nodeid)
+    return "nbk://%s/%s" % (host, nodeid)
 
 
 def is_node_url(url):
     """Returns True if URL is a node"""
-    return re.match(u"nbk://[^/]*/.*", url) is not None
+    return re.match("nbk://[^/]*/.*", url) is not None
 
 
 def parse_node_url(url):
@@ -288,7 +274,7 @@ def parse_node_url(url):
     nbk:///abcd              => ("", "abcd")
     nbk://example.com/abcd   => ("example.com", "abcd")
     """
-    match = re.match(u"nbk://([^/]*)/(.*)", url)
+    match = re.match("nbk://([^/]*)/(.*)", url)
     if match:
         return match.groups()
     else:
@@ -343,7 +329,7 @@ def attach_file(filename, node, index=None):
         child.save(True)
         return child
 
-    except Exception, e:
+    except Exception as e:
         # remove child
         keepnote.log_error(e)
         if child:
@@ -354,11 +340,11 @@ def attach_file(filename, node, index=None):
 #=============================================================================
 # errors
 
-class NoteBookError (StandardError):
+class NoteBookError (Exception):
     """Exception that occurs when manipulating NoteBook's"""
 
     def __init__(self, msg, error=None):
-        StandardError.__init__(self)
+        Exception.__init__(self)
         self.msg = msg
         self.error = error
 
@@ -446,7 +432,7 @@ class AttrDefs (object):
 
     def format(self):
         return [attr_def.format()
-                for attr_def in self._attr_defs.itervalues()]
+                for attr_def in self._attr_defs.values()]
 
 
 def format_attr_def(attr_def):
@@ -472,7 +458,7 @@ g_default_attr_defs = [
     AttrDef(
         "content_type", "string", "Content type", default=CONTENT_TYPE_DIR),
     AttrDef("title", "string", "Title"),
-    AttrDef("order", "integer", "Order", default=sys.maxint),
+    AttrDef("order", "integer", "Order", default=sys.maxsize),
     AttrDef("created_time", "timestamp", "Created time"),
     AttrDef("modified_time", "timestamp", "Modified time"),
     AttrDef("expanded", "bool", "Expaned", default=True),
@@ -526,7 +512,7 @@ class AttrTables (object):
 
     def format(self):
         return [attr_table.format()
-                for attr_table in self._attr_tables.itervalues()]
+                for attr_table in self._attr_tables.values()]
 
 
 g_default_attr_tables = [
@@ -557,7 +543,7 @@ BUILTIN_ATTR = ("nodeid", "parentids", "childrenids", "order")
 class NoteBookNode (object):
     """A general base class for all nodes in a NoteBook"""
 
-    def __init__(self, title=u"", parent=None, notebook=None,
+    def __init__(self, title="", parent=None, notebook=None,
                  content_type=CONTENT_TYPE_DIR, conn=None,
                  attr=None):
         self._notebook = notebook
@@ -604,7 +590,7 @@ class NoteBookNode (object):
 
     def clear_attr(self, title="", content_type=CONTENT_TYPE_DIR):
         """Clear attributes (set them to defaults)"""
-        for key in self._attr.keys():
+        for key in list(self._attr.keys()):
             if key not in BUILTIN_ATTR:
                 del self._attr[key]
 
@@ -637,7 +623,7 @@ class NoteBookNode (object):
 
     def iter_attr(self):
         """Iterate through attributes of the node"""
-        return self._attr.iteritems()
+        return iter(self._attr.items())
 
     def _init_attr(self):
         """Initialize attributes from a dict"""
@@ -667,16 +653,16 @@ class NoteBookNode (object):
 
     def set_payload(self, filename, new_filename=None):
         """Copy file into NoteBook directory"""
-
+        logging.debug(f"Loading notebook at: {path}")
         # determine new file name
         if new_filename is None:
             new_filename = os.path.basename(filename)
         new_filename = connection_fs.new_filename(
             self._conn, self._attr["nodeid"], new_filename, None)
-
+        logging.debug("Finished loading notebook")
         try:
             # attempt url parse
-            parts = urlparse.urlparse(filename)
+            parts = urllib.parse.urlparse(filename)
 
             if os.path.exists(filename) or parts[0] == "":
                 # perform local copy
@@ -685,7 +671,7 @@ class NoteBookNode (object):
             else:
                 # perform download
                 out = self.open_file(new_filename, "w")
-                infile = urllib2.urlopen(filename)
+                infile = urllib.request.urlopen(filename)
                 while True:
                     data = infile.read(1024*4)
                     if data == "":
@@ -693,7 +679,7 @@ class NoteBookNode (object):
                     out.write(data)
                 infile.close()
                 out.close()
-        except Exception, e:
+        except Exception as e:
             raise NoteBookError(_("Cannot copy file '%s'" % filename), e)
 
         # set attr
@@ -709,7 +695,7 @@ class NoteBookNode (object):
             self._attr["nodeid"] = new_nodeid()
         self._attr["parentids"] = [self._parent._attr["nodeid"]]
         self._attr["childrenids"] = []
-        self._attr.setdefault("order", sys.maxint)
+        self._attr.setdefault("order", sys.maxsize)
 
         self._init_attr()
 
@@ -995,7 +981,7 @@ class NoteBookNode (object):
         self._children = list(self._iter_children())
 
         # assign orders
-        self._children.sort(key=lambda x: x._attr.get("order", sys.maxint))
+        self._children.sort(key=lambda x: x._attr.get("order", sys.maxsize))
         self._set_child_order()
 
     def _iter_children(self):
@@ -1069,7 +1055,7 @@ class NoteBookNode (object):
     def delete_file(self, filename):
         return self._conn.delete_file(self._attr["nodeid"], filename)
 
-    def new_filename(self, new_filename, ext=u"", sep=u" ", number=2,
+    def new_filename(self, new_filename, ext="", sep=" ", number=2,
                      return_number=False, use_number=False, ensure_valid=True):
         return connection_fs.new_filename(
             self._conn,
@@ -1308,7 +1294,7 @@ class NoteBook (NoteBookNode):
                         safefile.open(pref_file, codec="utf-8"))
 
                     # TODO: temp solution. remove soon.
-                    index_dir = self.pref.get("index_dir", default=u"")
+                    index_dir = self.pref.get("index_dir", default="")
                     if index_dir and os.path.exists(index_dir):
                         self._conn._set_index_file(
                             os.path.join(index_dir, notebook_index.INDEX_FILE))
@@ -1340,7 +1326,7 @@ class NoteBook (NoteBookNode):
     def save(self, force=False):
         """Recursively save any loaded nodes"""
 
-        # TODO: keepnote copy of old pref.  only save pref if its changed.
+        # TODO: keepnote.py copy of old pref.  only save pref if its changed.
 
         if force or self in self._dirty:
             self._write_attr_defs()
@@ -1471,7 +1457,7 @@ class NoteBook (NoteBookNode):
                                             {"title": TRASH_NAME})
                 self._add_child(self._trash)
 
-            except NoteBookError, e:
+            except NoteBookError as e:
                 raise NoteBookError(_("Cannot create Trash folder"), e)
 
     def is_trash_dir(self, node):
@@ -1523,7 +1509,7 @@ class NoteBook (NoteBookNode):
             NOTEBOOK_META_DIR, NOTEBOOK_ICON_DIR, basename)
 
         newfilename = connection_fs.new_filename(
-            self._conn, self._attr["nodeid"], newfilename, ext, u"-",
+            self._conn, self._attr["nodeid"], newfilename, ext, "-",
             ensure_valid=False)
 
         self._conn.copy_file(None, filename,
@@ -1544,17 +1530,17 @@ class NoteBook (NoteBookNode):
         use_number = False
         while True:
             newfilename, number = connection_fs.new_filename(
-                self._conn, self._attr["nodeid"], startname, ext, u"-",
+                self._conn, self._attr["nodeid"], startname, ext, "-",
                 number=number, return_number=True, use_number=use_number,
                 ensure_valid=False)
 
             # determine open icon filename
             newfilename_open = startname
             if number:
-                newfilename_open += u"-" + unicode(number)
+                newfilename_open += "-" + str(number)
             else:
                 number = 2
-            newfilename_open += u"-open" + ext
+            newfilename_open += "-open" + ext
 
             # see if it already exists
             if self._conn.has_file(self._attr["nodeid"], newfilename_open):
@@ -1686,18 +1672,18 @@ class NoteBook (NoteBookNode):
             data = self.pref.get_data()
 
             out = self.open_file(PREF_FILE, "w", codec="utf-8")
-            out.write(u'<?xml version="1.0" encoding="UTF-8"?>\n'
-                      u'<notebook>\n'
-                      u'<version>%d</version>\n'
-                      u'<pref>\n' % data["version"])
+            out.write('<?xml version="1.0" encoding="UTF-8"?>\n'
+                      '<notebook>\n'
+                      '<version>%d</version>\n'
+                      '<pref>\n' % data["version"])
             plist.dump(data, out, indent=4, depth=4)
-            out.write(u'</pref>\n'
-                      u'</notebook>\n')
+            out.write('</pref>\n'
+                      '</notebook>\n')
             out.close()
 
-        except (IOError, OSError), e:
+        except (IOError, OSError) as e:
             raise NoteBookError(_("Cannot save notebook preferences"), e)
-        except Exception, e:
+        except Exception as e:
             raise NoteBookError(_("File format error"), e)
 
     def read_preferences(self, infile=None):
@@ -1707,10 +1693,10 @@ class NoteBook (NoteBookNode):
                 infile = self.open_file(PREF_FILE, "r", codec="utf-8")
             root = ET.fromstring(infile.read())
             tree = ET.ElementTree(root)
-        except IOError, e:
+        except IOError as e:
             raise NoteBookError(_("Cannot read notebook preferences %s") %
                                 self.get_file(PREF_FILE), e)
-        except Exception, e:
+        except Exception as e:
             keepnote.log_error(e)
             #if recover:
             #    if infile:
@@ -1747,5 +1733,5 @@ class NoteBook (NoteBookNode):
 
     def _recover_preferences(self):
         out = self.open_file(PREF_FILE, "w", "utf-8")
-        out.write(u"<notebook></notebook>")
+        out.write("<notebook></notebook>")
         out.close()

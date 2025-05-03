@@ -3,7 +3,7 @@
 import os
 import unittest
 
-# keepnote imports
+# keepnote.py imports
 from keepnote import notebook
 import keepnote.notebook.sync as sync
 
@@ -62,7 +62,7 @@ class Sync (unittest.TestCase):
 
         # check for newer node
         attr = notebook2._conn.read_node(n.get_attr("nodeid"))
-        self.assert_(attr["title"] == "node2")
+        self.assertTrue(attr["title"] == "node2")
 
         # rename node and decrease modified time
         # transfer should detect conflict and reject transfer
@@ -75,5 +75,5 @@ class Sync (unittest.TestCase):
 
         # check for original node
         attr = notebook2._conn.read_node(n.get_attr("nodeid"))
-        self.assert_(attr["title"] == "node2")
+        self.assertTrue(attr["title"] == "node2")
         notebook2.close()

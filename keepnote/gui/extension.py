@@ -1,47 +1,18 @@
-"""
-    KeepNote
-    Extension system with GUI relevant functions
-"""
-
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-# python imports
+# Python 3 and PyGObject imports
 import sys
+import gi
+gi.require_version('Gtk', '4.0')  # Specify GTK 4.0
+from gi.repository import Gtk
 
-# gtk imports
-import gtk
-
-# keepnote imports
+# KeepNote imports
 import keepnote
 from keepnote import extension
 
-
-#=============================================================================
-# extension functions
-
-
-class Extension (extension.Extension):
-    """KeepNote Extension"""
+class Extension(extension.Extension):
+    """KeepNote Extension with GUI support"""
 
     def __init__(self, app):
-        extension.Extension.__init__(self, app)
+        super().__init__(app)
 
         self.__windows = set()
         self.__uis = set()
@@ -53,18 +24,17 @@ class Extension (extension.Extension):
         self.enabled.add(self._on_enable_ui)
 
     #================================
-    # window interactions
+    # Window interactions
 
     def _on_enable_ui(self, enabled):
         """Initialize UI during enable/disable"""
         if enabled:
-            # TODO: should each extension have to remember what windows it has?
             for window in self.__windows:
                 if window not in self.__uis:
                     self.on_add_ui(window)
                     self.__uis.add(window)
         else:
-            for window in self.__uis:
+            for window in list(self.__uis):
                 self.on_remove_ui(window)
             self.__uis.clear()
 
@@ -74,7 +44,7 @@ class Extension (extension.Extension):
             try:
                 self.on_add_ui(window)
                 self.__uis.add(window)
-            except Exception, e:
+            except Exception as e:
                 keepnote.log_error(e, sys.exc_info()[2])
         self.__windows.add(window)
 
@@ -84,7 +54,7 @@ class Extension (extension.Extension):
             if window in self.__uis:
                 try:
                     self.on_remove_ui(window)
-                except Exception, e:
+                except Exception as e:
                     keepnote.log_error(e, sys.exc_info()[2])
                 self.__uis.remove(window)
             self.__windows.remove(window)
@@ -97,76 +67,67 @@ class Extension (extension.Extension):
     # UI interaction
 
     def on_add_ui(self, window):
+        """Callback to add UI elements for a window"""
         pass
 
     def on_remove_ui(self, window):
-        # remove actions for window
+        """Callback to remove UI elements for a window"""
         self.remove_all_actions(window)
-
-        # remove ui elements for window
         self.remove_all_ui(window)
 
     def on_add_options_ui(self, dialog):
+        """Callback to add options UI to a dialog"""
         pass
 
     def on_remove_options_ui(self, dialog):
+        """Callback to remove options UI from a dialog"""
         pass
 
     #===============================
-    # helper functions
+    # Helper functions
 
     def add_action(self, window, action_name, menu_text,
                    callback=lambda w: None,
                    stock_id=None, accel="", tooltip=None):
-        # init action group
-        if window not in self.__action_groups:
-            group = gtk.ActionGroup("MainWindow")
-            self.__action_groups[window] = group
-            window.get_uimanager().insert_action_group(group, 0)
-
-        # add action
-        self.__action_groups[window].add_actions([
-            (action_name, stock_id, menu_text, accel, tooltip, callback)])
+        """Add an action to the window's UI manager"""
+        # Note: Gtk.ActionGroup is deprecated in GTK 4. This method needs to be reimplemented
+        # using GAction and GMenu or manual widget creation.
+        print(f"Warning: add_action needs to be reimplemented for GTK 4 (Gtk.ActionGroup is deprecated) - {action_name}")
+        pass
 
     def remove_action(self, window, action_name):
-        group = self.__action_groups.get(window, None)
-        if group is not None:
-            action = group.get_action(action_name)
-            if action:
-                group.remove_action(action)
+        """Remove a specific action from the window's UI manager"""
+        # Note: This method needs to be reimplemented for GTK 4.
+        print(f"Warning: remove_action needs to be reimplemented for GTK 4 - {action_name}")
+        pass
 
     def remove_all_actions(self, window):
-        group = self.__action_groups.get(window, None)
-        if group is not None:
-            window.get_uimanager().remove_action_group(group)
+        """Remove all actions for the window"""
+        # Note: This method needs to be reimplemented for GTK 4.
+        print("Warning: remove_all_actions needs to be reimplemented for GTK 4")
+        if window in self.__action_groups:
             del self.__action_groups[window]
 
     def add_ui(self, window, uixml):
-        # init list of ui ids
-        uids = self.__ui_ids.get(window, None)
-        if uids is None:
-            uids = self.__ui_ids[window] = []
-
-        # add ui, record id
-        uid = window.get_uimanager().add_ui_from_string(uixml)
-        uids.append(uid)
-
-        # return id
-        return uid
+        """Add UI elements to the window's UI manager"""
+        # Note: Gtk.UIManager is deprecated in GTK 4. This method needs to be reimplemented
+        # using GMenu or manual widget creation.
+        print("Warning: add_ui needs to be reimplemented for GTK 4 (Gtk.UIManager is deprecated)")
+        return None
 
     def remove_ui(self, window, uid):
-        uids = self.__ui_ids.get(window, None)
+        """Remove a specific UI element from the window's UI manager"""
+        # Note: This method needs to be reimplemented for GTK 4.
+        print("Warning: remove_ui needs to be reimplemented for GTK 4")
+        uids = self.__ui_ids.get(window)
         if uids is not None and uid in uids:
-            window.get_uimanager().remove_ui(uid)
             uids.remove(uid)
-
-            # remove uid list if last uid removed
             if len(uids) == 0:
                 del self.__ui_ids[window]
 
     def remove_all_ui(self, window):
-        uids = self.__ui_ids.get(window, None)
-        if uids is not None:
-            for uid in uids:
-                window.get_uimanager().remove_ui(uid)
+        """Remove all UI elements for the window"""
+        # Note: This method needs to be reimplemented for GTK 4.
+        print("Warning: remove_all_ui needs to be reimplemented for GTK 4")
+        if window in self.__ui_ids:
             del self.__ui_ids[window]

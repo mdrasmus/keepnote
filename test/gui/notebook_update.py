@@ -30,8 +30,8 @@ class Update (unittest.TestCase):
         shutil.copytree(old_notebook_filename,
                         new_notebook_filename)
 
-        self.assertEquals(
-            os.system("bin/keepnote --newproc %s" % new_notebook_filename), 0)
+        self.assertEqual(
+            os.system("bin/keepnote.py --newproc %s" % new_notebook_filename), 0)
 
 
 if __name__ == "__main__":

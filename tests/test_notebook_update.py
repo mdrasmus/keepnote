@@ -3,7 +3,7 @@
 import shutil
 import unittest
 
-# keepnote imports
+# keepnote.py imports
 from keepnote.compat import notebook_v1
 from keepnote.compat import notebook_v2
 from keepnote.compat import notebook_v3
@@ -174,7 +174,7 @@ class Update (unittest.TestCase):
         try:
             book.load(notebook_filename)
         except notebook.NoteBookVersionError:
-            print "Correctly detects version error"
+            print("Correctly detects version error")
         else:
-            print "Error not detected"
-            self.assert_(False)
+            print("Error not detected")
+            self.assertTrue(False)

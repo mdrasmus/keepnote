@@ -3,7 +3,7 @@
 import os
 import uuid
 
-# keepnote imports
+# keepnote.py imports
 from keepnote.notebook.connection import fs_raw
 
 from .test_notebook_conn import TestConnBase
@@ -98,7 +98,7 @@ class FSRaw (TestConnBase):
 
         self.assertEqual(
             set(nodedirs.iter_nodeids()),
-            set(['abcdefg', u'abcdefghij', u'1234567',
+            set(['abcdefg', 'abcdefghij', '1234567',
                  'ab', 'ac', 'a',
                  '...', '....', 'ab.', 'ab..']))
 
@@ -169,7 +169,7 @@ class FSRaw (TestConnBase):
 
         self.assertEqual(
             set(nodedirs.iter_nodeids()),
-            set(['abcdefg', u'abcdefghij', u'1234567',
+            set(['abcdefg', 'abcdefghij', '1234567',
                  'ab', 'ac', 'a',
                  '...', '....', 'ab.', 'ab..',
                  'x' * 256, '.', '..', 'ABC', 'abc+', 'abc/aaa']))
@@ -177,7 +177,7 @@ class FSRaw (TestConnBase):
         nodedirs.delete_nodedir('ABC')
         self.assertEqual(
             set(nodedirs.iter_nodeids()),
-            set(['abcdefg', u'abcdefghij', u'1234567',
+            set(['abcdefg', 'abcdefghij', '1234567',
                  'ab', 'ac', 'a',
                  '...', '....', 'ab.', 'ab..',
                  'x' * 256, '.', '..', 'abc+', 'abc/aaa']))
@@ -197,7 +197,7 @@ class FSRaw (TestConnBase):
 
         self.assertEqual(
             set(nodedirs.iter_nodeids()),
-            set(['abcdefg', u'abcdefghij', u'1234567']))
+            set(['abcdefg', 'abcdefghij', '1234567']))
 
         nodedirs.close()
 
@@ -207,7 +207,7 @@ class FSRaw (TestConnBase):
         make_clean_dir(filename)
 
         nodedirs = fs_raw.NodeFS(filename)
-        for i in xrange(1000):
+        for i in range(1000):
             nodeid = str(uuid.uuid4())
             nodedirs.create_nodedir(nodeid)
 

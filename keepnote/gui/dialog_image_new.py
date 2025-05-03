@@ -1,90 +1,72 @@
-"""
+# Python 3 and PyGObject imports
+import gi
+gi.require_version('Gtk', '4.0')  # Specify GTK 4.0
+from gi.repository import Gtk
 
-    KeepNote
-    Image Resize Dialog
-
-"""
-
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-# pygtk imports
-import pygtk
-pygtk.require('2.0')
-import gtk.glade
-
-# keepnote imports
+# KeepNote imports
 import keepnote
 
 _ = keepnote.translate
 
-
-class NewImageDialog (object):
-    """New Image dialog"""
+class NewImageDialog:
+    """New Image dialog for KeepNote"""
 
     def __init__(self, main_window, app):
         self.main_window = main_window
         self.app = app
+        self.width_entry = None
+        self.height_entry = None
+        self.format_entry = None
 
     def show(self):
+        dialog = Gtk.Dialog(
+            title=_("New Image"),
+            transient_for=self.main_window,
+            modal=True
+        )
 
-        dialog = gtk.Dialog(_("New Image"),
-                            self.main_window,
-                            gtk.DIALOG_MODAL | gtk.DIALOG_DESTROY_WITH_PARENT,
-                            (gtk.STOCK_CANCEL, gtk.RESPONSE_REJECT,
-                             gtk.STOCK_OK, gtk.RESPONSE_ACCEPT))
+        # Add buttons using the new GTK 4 API
+        dialog.add_button(_("_Cancel"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(_("_OK"), Gtk.ResponseType.OK)
 
-        table = gtk.Table(3, 2)
-        dialog.vbox.pack_start(table, False, True, 0)
+        # Create a grid
+        grid = Gtk.Grid()
+        grid.set_row_spacing(6)
+        grid.set_column_spacing(6)
+        dialog.get_content_area().append(grid)
 
-        label = gtk.Label(_("format:"))
-        table.attach(label, 0, 1, 0, 1,
-                     xoptions=0, yoptions=0,
-                     xpadding=2, ypadding=2)
+        # Format label and entry
+        label = Gtk.Label(label=_("format:"))
+        grid.attach(label, 0, 0, 1, 1)
 
-        # make this a drop down
-        self.width = gtk.Entry()
-        table.attach(self.width, 1, 2, 0, 1,
-                     xoptions=gtk.FILL, yoptions=0,
-                     xpadding=2, ypadding=2)
+        self.format_entry = Gtk.Entry()
+        grid.attach(self.format_entry, 1, 0, 1, 1)
 
-        label = gtk.Label(_("width:"))
-        table.attach(label, 0, 1, 0, 1,
-                     xoptions=0, yoptions=0,
-                     xpadding=2, ypadding=2)
+        # Width label and entry
+        label = Gtk.Label(label=_("width:"))
+        grid.attach(label, 0, 1, 1, 1)
 
-        self.width = gtk.Entry()
-        table.attach(self.width, 1, 2, 0, 1,
-                     xoptions=gtk.FILL, yoptions=0,
-                     xpadding=2, ypadding=2)
+        self.width_entry = Gtk.Entry()
+        grid.attach(self.width_entry, 1, 1, 1, 1)
 
-        label = gtk.Label(_("height:"))
-        table.attach(label, 0, 1, 0, 1,
-                     xoptions=0, yoptions=0,
-                     xpadding=2, ypadding=2)
+        # Height label and entry
+        label = Gtk.Label(label=_("height:"))
+        grid.attach(label, 0, 2, 1, 1)
 
-        self.width = gtk.Entry()
-        table.attach(self.width, 1, 2, 0, 1,
-                     xoptions=gtk.FILL, yoptions=0,
-                     xpadding=2, ypadding=2)
+        self.height_entry = Gtk.Entry()
+        grid.attach(self.height_entry, 1, 2, 1, 1)
 
-        table.show_all()
-        dialog.run()
+        # Run the dialog and get the response
+        dialog.present()
+        response = dialog.run()
+
+        # Retrieve the values if needed
+        if response == Gtk.ResponseType.OK:
+            format_value = self.format_entry.get_text()
+            width_value = self.width_entry.get_text()
+            height_value = self.height_entry.get_text()
+            # Do something with the values if needed
+            print(f"Format: {format_value}, Width: {width_value}, Height: {height_value}")
 
         dialog.destroy()
+        return response

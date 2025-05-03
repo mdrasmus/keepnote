@@ -5,26 +5,7 @@
 
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-# keepnote imports
+# keepnote.py imports
 from keepnote.undo import UndoStack
 from keepnote.listening import Listeners
 
@@ -193,11 +174,8 @@ class TagAction (Action):
 
         # TODO: I can probably discard iter's.  Maybe make argument to
         # iter_buffer_contents
-        self.contents = filter(
-            lambda (kind, it, param):
-            kind in ("begin", "end") and param == self.tag,
-            buffer_contents_iter_to_offset(
-                iter_buffer_contents(self.textbuffer, start, end)))
+        self.contents = [kind_it_param for kind_it_param in buffer_contents_iter_to_offset(
+                iter_buffer_contents(self.textbuffer, start, end)) if kind_it_param[0] in ("begin", "end") and kind_it_param[2] == self.tag]
 
 
 #=============================================================================
@@ -217,7 +195,7 @@ class UndoHandler (object):
         """Callback for text insert"""
 
         # NOTE: GTK does not give us a proper UTF string, so fix it
-        text = unicode(text, "utf_8")
+        text = str(text, "utf_8")
         length = len(text)
 
         # setup next action

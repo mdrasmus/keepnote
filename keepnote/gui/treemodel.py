@@ -1,89 +1,44 @@
-"""
+# PyGObject imports
+from gi import require_version
+require_version('Gtk', '4.0')  # GTK4 change
+from gi.repository import GObject
+from gi.repository import Gtk, GdkPixbuf  # GTK4 change
+import os
 
-    KeepNote
-    Treemodel for treeview and listview
-
-"""
-
-
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-
-# pygtk imports
-import pygtk
-pygtk.require('2.0')
-import gobject
-import gtk
-
+from keepnote import get_resource
 
 def get_path_from_node(model, node, node_col):
     """
     Determine the path of a NoteBookNode 'node' in a gtk.TreeModel 'model'
     """
-
-    # NOTE: I must make no assumptions about the type of the model
-    # I could change that if I make a wrapper around TreeSortModel
-
     if node is None:
         return ()
 
-    # determine root set
-    root_set = {}
-    child = model.iter_children(None)
-    i = 0
-    while child is not None:
-        root_set[model.get_value(child, node_col)] = i
-        child = model.iter_next(child)
-        i += 1
+    def find_iter(model, target_node, parent_iter=None):
+        """Recursively find the TreeIter for a given node"""
+        iter = model.iter_children(parent_iter)
+        while iter is not None:
+            current_node = model.get_value(iter, node_col)
+            if current_node == target_node:
+                return iter
+            # Recursively search children
+            child_iter = find_iter(model, target_node, iter)
+            if child_iter is not None:
+                return child_iter
+            iter = model.iter_next(iter)
+        return None
 
-    # walk up parent path until root set
-    node_path = []
-    while node not in root_set:
-        node_path.append(node)
-        node = node.get_parent()
-        if node is None:
-            # node is not in the model (e.g. listview subset)
-            return None
+    # Find the TreeIter for the target node
+    target_iter = find_iter(model, node)
+    if target_iter is None:
+        return None  # Node is not in the model
 
-    # walk back down and record path
-    path = [root_set[node]]
-    it = model.get_iter(tuple(path))
-    for node in reversed(node_path):
-        child = model.iter_children(it)
-        i = 0
-
-        while child is not None:
-            if model.get_value(child, node_col) == node:
-                path.append(i)
-                it = child
-                break
-            child = model.iter_next(child)
-            i += 1
-        else:
-            raise Exception("bad model")
-
-    return tuple(path)
+    # Get the path from the TreeIter
+    path = model.get_path(target_iter)
+    return tuple(path)  # 转换为元组以保持兼容性
 
 
-class TreeModelColumn (object):
-
+class TreeModelColumn(object):
     def __init__(self, name, datatype, attr=None, get=lambda node: ""):
         self.pos = None
         self.name = name
@@ -91,29 +46,19 @@ class TreeModelColumn (object):
         self.attr = attr
         self.get_value = get
 
-
 def iter_children(model, it):
     """Iterate through the children of a row (it)"""
-
     node = model.iter_children(it)
     while node:
         yield node
         node = model.iter_next(node)
 
-
-class BaseTreeModel (gtk.GenericTreeModel):
-    """
-    TreeModel that wraps a subset of a NoteBook
-
-    The subset is defined by the self._roots list.
-    """
-
+class BaseTreeModel(Gtk.TreeStore):
     def __init__(self, roots=[]):
-        gtk.GenericTreeModel.__init__(self)
-        self.set_property("leak-references", False)
-
+        super().__init__(object, str, GdkPixbuf.Pixbuf, str, str, GdkPixbuf.Pixbuf)  # 6 列
         self._notebook = None
         self._roots = []
+        self._root_set = {}
         self._master_node = None
         self._nested = True
 
@@ -123,52 +68,69 @@ class BaseTreeModel (gtk.GenericTreeModel):
 
         self.set_root_nodes(roots)
 
-        # add default node column
-        self.append_column(TreeModelColumn("node", object,
-                                           get=lambda node: node))
+        self.append_column(TreeModelColumn("node", object, get=lambda node: node))
+        self.append_column(TreeModelColumn("title", str, get=lambda node: node.get_title() if node else ""))
+        self.append_column(TreeModelColumn("icon", GdkPixbuf.Pixbuf, get=self._get_node_icon))
+        self.append_column(TreeModelColumn("bgcolor", str,
+                                           get=lambda node: node.get_attr("background") if node and node.get_attr(
+                                               "background") else ""))
+        self.append_column(TreeModelColumn("fgcolor", str,
+                                           get=lambda node: node.get_attr("foreground") if node and node.get_attr(
+                                               "foreground") else ""))
+        self.append_column(TreeModelColumn("icon_open", GdkPixbuf.Pixbuf, get=self._get_expander_icon))
         self.set_node_column(self.get_column_by_name("node"))
+        print(f"Initialized BaseTreeModel with {self.get_n_columns()} columns")
+
+    def _get_expander_icon(self, node):
+        if not node or not node.has_children():
+            return None
+        icon_name = node.get_attr("icon_open") or "folder-open.png"
+        try:
+            icon_path = get_resource("images", os.path.join("node_icons", icon_name))
+            print(f"Loading expander icon from: {icon_path}")
+            return GdkPixbuf.Pixbuf.new_from_file_at_size(icon_path, 16, 16)
+        except Exception as e:
+            print(f"Failed to load expander icon {icon_name}: {e}")
+            return None
 
     def set_notebook(self, notebook):
-        """
-        Set the notebook for this model
-        A notebook must be set before any nodes can be added to the model
-        """
-
-        # unhook listeners for old notebook. if it exists
         if self._notebook is not None:
             self._notebook.node_changed.remove(self._on_node_changed)
 
         self._notebook = notebook
 
-        # attach new listeners for new notebook, if it exists
         if self._notebook:
             self._notebook.node_changed.add(self._on_node_changed)
 
-    #==========================
-    # column manipulation
+    def _get_node_icon(self, node):
+        if not node:
+            return None
+        icon_name = node.get_attr("icon") or "note.png"
+        try:
+            icon_path = get_resource("images", os.path.join("node_icons", icon_name))
+            print(f"Loading icon from: {icon_path}")
+            return GdkPixbuf.Pixbuf.new_from_file_at_size(icon_path, 16, 16)
+        except Exception as e:
+            print(f"Failed to load icon {icon_name}: {e}")
+            return None
 
+    # Column manipulation
     def append_column(self, column):
-        """Append a new column to the treemodel"""
         assert column.name not in self._columns_lookup
-
         column.pos = len(self._columns)
         self._columns.append(column)
         self._columns_lookup[column.name] = column
 
     def get_column(self, pos):
-        """Returns a column from a particular position"""
         return self._columns[pos]
 
     def get_columns(self):
-        """Returns list of columns in treemodel"""
         return self._columns
 
     def get_column_by_name(self, colname):
-        """Returns a columns with the given name"""
         return self._columns_lookup.get(colname, None)
 
     def add_column(self, name, coltype, get):
-        """Append column only if it does not already exist"""
         col = self.get_column_by_name(name)
         if col is None:
             col = TreeModelColumn(name, coltype, get=get)
@@ -176,29 +138,14 @@ class BaseTreeModel (gtk.GenericTreeModel):
         return col
 
     def get_node_column_pos(self):
-        """Returns the column position containing node objects"""
         assert self._node_column is not None
         return self._node_column.pos
 
     def get_node_column(self):
-        """Returns the columns that conatins nodes"""
         return self._node_column
 
     def set_node_column(self, col):
-        """Set the column that contains nodes"""
         self._node_column = col
-
-    if gtk.gtk_version < (2, 10):
-        # NOTE: not available in pygtk 2.8?
-
-        def create_tree_iter(self, node):
-            return self.get_iter(self.on_get_path(node))
-
-        def get_user_data(self, it):
-            return self.on_get_iter(self.get_path(it))
-
-    #================================
-    # master nodes and root nodes
 
     def set_master_node(self, node):
         self._master_node = node
@@ -207,305 +154,135 @@ class BaseTreeModel (gtk.GenericTreeModel):
         return self._master_node
 
     def set_nested(self, nested):
-        """Sets the 'nested mode' of the treemodel"""
         self._nested = nested
         self.set_root_nodes(self._roots)
 
     def get_nested(self):
-        """Returns True if treemodel is in 'nested mode'
-        'nested mode' means rows can have children.
-        """
         return self._nested
 
     def clear(self):
-        """Clear all rows from model"""
-        for i in xrange(len(self._roots)-1, -1, -1):
-            self.row_deleted((i,))
-
+        super().clear()
         self._roots = []
         self._root_set = {}
 
     def set_root_nodes(self, roots=[]):
-        """Set the root nodes of the model"""
-        # clear the model
         self.clear()
-
         for node in roots:
             self.append(node)
-
-        # we must have a notebook, so that we can react to NoteBook changes
         if len(roots) > 0:
             assert self._notebook is not None
 
     def get_root_nodes(self):
-        """Returns the root nodes of the treemodel"""
         return self._roots
 
     def append(self, node):
-        """Appends a node at the root level of the treemodel"""
         index = len(self._roots)
         self._root_set[node] = index
         self._roots.append(node)
-        rowref = self.create_tree_iter(node)
-        self.row_inserted((index,), rowref)
+        title = node.get_title() if node else ""
+        icon = self._get_node_icon(node)
+        bgcolor = node.get_attr("background") if node and node.get_attr("background") else None
+        fgcolor = node.get_attr("foreground") if node and node.get_attr("foreground") else None
+        icon_open = self._get_expander_icon(node)
+        rowref = super().append(None, [node, title, icon, bgcolor, fgcolor, icon_open])
+        print(
+            f"Appending node={node}, title={title}, icon={icon}, bgcolor={bgcolor}, fgcolor={fgcolor}, icon_open={icon_open}, column count={self.get_n_columns()}")
         self.row_has_child_toggled((index,), rowref)
-        self.row_has_child_toggled((index,), rowref)
-
-    #==============================
-    # notebook callbacks
 
     def _on_node_changed(self, actions):
-        """Callback for when a node changes"""
-
-        # notify listeners that changes in the model will start to occur
-        nodes = [a[1] for a in actions if a[0] == "changed" or
-                 a[0] == "changed-recurse"]
+        nodes = [a[1] for a in actions if a[0] in ("changed", "changed-recurse")]
         self.emit("node-changed-start", nodes)
 
         for action in actions:
             act = action[0]
-
-            if (act == "changed" or act == "changed-recurse" or
-                    act == "added"):
-                node = action[1]
-            else:
-                node = None
+            node = action[1] if act in ("changed", "changed-recurse", "added") else None
 
             if node and node == self._master_node:
-                # reset roots
                 self.set_root_nodes(self._master_node.get_children())
-
             elif act == "changed-recurse":
                 try:
-                    path = self.on_get_path(node)
+                    path = get_path_from_node(self, node, self.get_node_column_pos())
                 except:
-                    continue  # node is not part of model, ignore it
-                rowref = self.create_tree_iter(node)
-                # TODO: is it ok to create rowref before row_deleted?
-
-                self.row_deleted(path)
-                self.row_inserted(path, rowref)
+                    continue
+                self.remove(self.get_iter(path))
+                rowref = self.append(None, [node])
                 self.row_has_child_toggled(path, rowref)
-
             elif act == "added":
                 try:
-                    path = self.on_get_path(node)
+                    path = get_path_from_node(self, node, self.get_node_column_pos())
                 except:
-                    continue  # node is not part of model, ignore it
-                rowref = self.create_tree_iter(node)
-
-                self.row_inserted(path, rowref)
+                    continue
+                rowref = self.append(None, [node])
                 parent = node.get_parent()
                 if len(parent.get_children()) == 1:
-                    rowref2 = self.create_tree_iter(parent)
-                    self.row_has_child_toggled(path[:-1], rowref2)
+                    parent_path = get_path_from_node(self, parent, self.get_node_column_pos())
+                    rowref2 = self.get_iter(parent_path)
+                    self.row_has_child_toggled(parent_path, rowref2)
                 self.row_has_child_toggled(path, rowref)
-
-            elif act == "removed":
+            elif act == "act":
                 parent = action[1]
                 index = action[2]
-
                 try:
-                    parent_path = self.on_get_path(parent)
+                    parent_path = get_path_from_node(self, parent, self.get_node_column_pos())
                 except:
-                    continue  # node is not part of model, ignore it
+                    continue
                 path = parent_path + (index,)
-
-                self.row_deleted(path)
-                rowref = self.create_tree_iter(parent)
+                self.remove(self.get_iter(path))
+                rowref = self.get_iter(parent_path)
                 if len(parent.get_children()) == 0:
                     self.row_has_child_toggled(parent_path, rowref)
 
-        # notify listeners that changes in the model have ended
         self.emit("node-changed-end", nodes)
 
-    #=====================================
-    # gtk.GenericTreeModel implementation
-
-    def on_get_flags(self):
-        """Returns the flags of this treemodel"""
-        return gtk.TREE_MODEL_ITERS_PERSIST
-
-    def on_get_n_columns(self):
-        """Returns the number of columns in a treemodel"""
-        return len(self._columns)
-
-    def on_get_column_type(self, index):
-        """Returns the type of a column in the treemodel"""
-        return self._columns[index].type
-
     def on_get_iter(self, path):
-        """Returns the node of a path"""
-        if path[0] >= len(self._roots):
+        try:
+            return self.get_iter(path)
+        except ValueError:
             return None
 
-        node = self._roots[path[0]]
-
-        for i in path[1:]:
-            if i >= len(node.get_children()):
-                print path
-                raise ValueError()
-            node = node.get_children()[i]
-
-        return node
-
-    def on_get_path(self, rowref):
-        """Returns the path of a rowref"""
-        if rowref is None:
-            return ()
-
-        path = []
-        node = rowref
-        while node not in self._root_set:
-            path.append(node.get_attr("order"))
-            node = node.get_parent()
-            if node is None:
-                raise Exception("treeiter is not part of model")
-        path.append(self._root_set[node])
-
-        return tuple(reversed(path))
+    def on_get_path(self, node):
+        return get_path_from_node(self, node, self.get_node_column_pos())
 
     def on_get_value(self, rowref, column):
-        """Returns a value from a row in the treemodel"""
-        return self.get_column(column).get_value(rowref)
-
-    def on_iter_next(self, rowref):
-        """Returns the next sibling of a rowref"""
-        parent = rowref.get_parent()
-
-        if parent is None or rowref in self._root_set:
-            n = self._root_set[rowref]
-            if n >= len(self._roots) - 1:
-                return None
-            else:
-                return self._roots[n+1]
-
-        children = parent.get_children()
-        order = rowref.get_attr("order")
-        assert 0 <= order < len(children)
-
-        if order == len(children) - 1:
+        print(f"on_get_value: rowref={rowref}, requested column={column}, total columns={self.get_n_columns()}")
+        if column >= self.get_n_columns():
+            print(f"Error: Column {column} exceeds defined columns {self.get_n_columns()}")
             return None
-        else:
-            return children[order+1]
-
-    def on_iter_children(self, parent):
-        """Returns the first child of a treeiter"""
-        if parent is None:
-            if len(self._roots) > 0:
-                return self._roots[0]
-            else:
-                return None
-        elif self._nested and len(parent.get_children()) > 0:
-            return parent.get_children()[0]
-        else:
+        node = self.get_value(rowref, 0)
+        col = self.get_column(column)
+        if col is None:
+            print(f"Error: No column definition for index {column}")
             return None
+        value = col.get_value(node)
+        print(f"Returning value={value} for column={column}")
+        return value
 
-    def on_iter_has_child(self, rowref):
-        """Returns True of treeiter has children"""
-        return self._nested and rowref.has_children()
+GObject.type_register(BaseTreeModel)
+GObject.signal_new("node-changed-start", BaseTreeModel, GObject.SignalFlags.RUN_LAST, None, (object,))
+GObject.signal_new("node-changed-end", BaseTreeModel, GObject.SignalFlags.RUN_LAST, None, (object,))
 
-    def on_iter_n_children(self, rowref):
-        """Returns the number of children of a treeiter"""
-        if rowref is None:
-            return len(self._roots)
-        if not self._nested:
-            return 0
+class KeepNoteTreeModel(BaseTreeModel):
+    def __init__(self, notebook=None):
+        super().__init__()
+        self._notebook = notebook
+        if notebook:
+            self.set_root_nodes([notebook])
 
-        return len(rowref.get_children())
+    def _add_model_column(self, name):
+        if name not in self._columns_lookup:
+            col = TreeModelColumn(name, None, get=lambda node: None)
+            self._columns.append(col)
+            self._columns_lookup[name] = col
+            col.pos = self.get_column_pos(name)
+        return self._columns_lookup[name]
 
-    def on_iter_nth_child(self, parent, n):
-        """Returns the n'th child of a treeiter"""
-        if parent is None:
-            if n >= len(self._roots):
-                return None
-            else:
-                return self._roots[n]
-        elif not self._nested:
-            return None
-        else:
-            children = parent.get_children()
-            if n >= len(children):
-                print "out of bounds", parent.get_title(), n
-                return None
-            else:
-                return children[n]
-
-    def on_iter_parent(self, child):
-        """Returns the parent of a treeiter"""
-        if child in self._root_set:
-            return None
-        else:
-            parent = child.get_parent()
-            return parent
-
-
-gobject.type_register(BaseTreeModel)
-gobject.signal_new("node-changed-start", BaseTreeModel,
-                   gobject.SIGNAL_RUN_LAST,
-                   gobject.TYPE_NONE, (object,))
-gobject.signal_new("node-changed-end", BaseTreeModel,
-                   gobject.SIGNAL_RUN_LAST,
-                   gobject.TYPE_NONE, (object,))
-
-
-class KeepNoteTreeModel (BaseTreeModel):
-    """
-    TreeModel that wraps a subset of a NoteBook
-
-    The subset is defined by the self._roots list.
-    """
-    def __init__(self, roots=[]):
-        BaseTreeModel.__init__(self, roots)
-
-        self.fades = set()
-
-        # add default node column
-        #self.append_column(TreeModelColumn("node", object,
-        #                                   get=lambda node: node))
-        #self.set_node_column(self.get_column_by_name("node"))
-
-        # TODO: move to treeviewer
-        # init default columns
-        #self.append_column(
-        #    TreeModelColumn(
-        #        "icon", gdk.Pixbuf,
-        #        get=lambda node: get_node_icon(node, False,
-        #                                       node in self.fades)))
-        #self.append_column(
-        #    TreeModelColumn(
-        #        "icon_open", gdk.Pixbuf,
-        #        get=lambda node: get_node_icon(node, True,
-        #                                       node in self.fades)))
-        #self.append_column(
-        #    TreeModelColumn("title", str,
-        #                    attr="title",
-        #                    get=lambda node: node.get_attr("title")))
-        #self.append_column(
-        #    TreeModelColumn("title_sort", str,
-        #                    attr="title",
-        #                    get=lambda node: node.get_title().lower()))
-        #self.append_column(
-        #    TreeModelColumn("created_time2", str,
-        #                    attr="created_time",
-        #                    get=lambda node: self.get_time_text(node,
-        #                                                    "created_time")))
-        #self.append_column(
-        #    TreeModelColumn("created_time2_sort", int,
-        #                    attr="created_time",
-        #                    get=lambda node: node.get_attr(
-        #                        "created_time", 0)))
-        #self.append_column(
-        #    TreeModelColumn("modified_time", str,
-        #                    attr="modified_time",
-        #                    get=lambda node: self.get_time_text(node,
-        #                                                 "modified_time")))
-        #self.append_column(
-        #    TreeModelColumn(
-        #        "modified_time_sort", int,
-        #        attr="modified_time",
-        #        get=lambda node: node.get_attr("modified_time", 0)))
-        #self.append_column(
-        #    TreeModelColumn("order", int,
-        #                    attr="order",
-        #                    get=lambda node: node.get_attr("order")))
+    def get_column_pos(self, name):
+        mapping = {
+            "node": 0,
+            "title": 1,
+            "icon": 2,
+            "bgcolor": 3,
+            "fgcolor": 4,
+            "icon_open": 5
+        }
+        return mapping.get(name, -1)

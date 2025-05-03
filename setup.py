@@ -1,66 +1,36 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 #
 # setup for KeepNote
 #
 # use the following command to install KeepNote:
-#   python setup.py install
+#   pip install -e .
 #
-#=============================================================================
+# =============================================================================
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2011 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
 
-#=============================================================================
-# constants
+# =============================================================================
+# Constants
 
 import keepnote
 KEEPNOTE_VERSION = keepnote.PROGRAM_VERSION_TEXT
 
-
-#=============================================================================
-# python and distutils imports
-from distutils.core import setup
+# =============================================================================
+# Python and setuptools imports
+from setuptools import setup, find_packages
 import itertools
 import os
-import sys
 
-# py2exe module (if building on windows)
-try:
-    import py2exe
-    py2exe  # ignore pyflake warning.
-except ImportError:
-    pass
-
-
-#=============================================================================
-# helper functions
+# =============================================================================
+# Helper functions
 
 def split_path(path):
     """Splits a path into all of its directories"""
-
     pathlist = []
-    while path != "":
+    while path:
         path, tail = os.path.split(path)
         pathlist.append(tail)
     pathlist.reverse()
     return pathlist
-
 
 def get_files(path, exclude=lambda f: False):
     """Recursively get files from a directory"""
@@ -79,23 +49,20 @@ def get_files(path, exclude=lambda f: False):
         for f in os.listdir(path):
             filename = os.path.join(path, f)
             if exclude(filename):
-                # exclude certain files
+                # Exclude certain files
                 continue
             elif os.path.isdir(filename):
-                # recurse directories
+                # Recurse directories
                 walk(filename)
             else:
-                # record all other files
+                # Record all other files
                 files.append(filename)
     walk(path)
 
     return files
 
-
-def get_file_lookup(files, prefix_old, prefix_new,
-                    exclude=lambda f: False):
+def get_file_lookup(files, prefix_old, prefix_new, exclude=lambda f: False):
     """Create a dictionary lookup of files"""
-
     if files is None:
         files = get_files(prefix_old, exclude=exclude)
 
@@ -110,53 +77,45 @@ def get_file_lookup(files, prefix_old, prefix_new,
 
     return lookup
 
-
 def remove_package_dir(filename):
     i = filename.index("/")
     return filename[i+1:]
 
+# =============================================================================
+# Resource files/data
 
-#=============================================================================
-# resource files/data
-
-# get resources
-rc_files = get_file_lookup(None, "keepnote/rc", "rc")
-image_files = get_file_lookup(None, "keepnote/images", "images")
-efiles = get_file_lookup(None, "keepnote/extensions", "extensions",
+# Get resources
+rc_files = get_file_lookup(None, "keepnote.py/rc", "rc")
+image_files = get_file_lookup(None, "keepnote.py/images", "images")
+efiles = get_file_lookup(None, "keepnote.py/extensions", "extensions",
                          exclude=[".pyc"])
 freedesktop_files = [
-    # application icon
+    # Application icon
     ("share/icons/hicolor/48x48/apps",
-     ["desktop/keepnote.png"]),
+     ["desktop/keepnote.py.png"]),
 
-    # desktop menu entry
+    # Desktop menu entry
     ("share/applications",
-     ["desktop/keepnote.desktop"])]
+     ["desktop/keepnote.py.desktop"])
+]
 
+# Get data files
+data_files = freedesktop_files
+package_data = {'keepnote.py': []}
+for v in itertools.chain(list(rc_files.values()),
+                         list(image_files.values()),
+                         list(efiles.values())):
+    package_data['keepnote.py'].extend([remove_package_dir(f) for f in v])
 
-# get data files
-if "py2exe" in sys.argv:
-    data_files = rc_files.items() + efiles.items() + image_files.items()
-    package_data = {}
-
-else:
-    data_files = freedesktop_files
-    package_data = {'keepnote': []}
-    for v in itertools.chain(rc_files.values(),
-                             image_files.values(),
-                             efiles.values()):
-        package_data['keepnote'].extend(map(remove_package_dir, v))
-
-
-#=============================================================================
-# setup
+# =============================================================================
+# Setup
 
 setup(
-    name='keepnote',
+    name='keepnote.py',
     version=KEEPNOTE_VERSION,
     description='A cross-platform note taking application',
     long_description="""
-        KeepNote is a cross-platform note taking application.  Its features
+        KeepNote is a cross-platform note taking application. Its features
         include:
 
         - rich text editing
@@ -176,7 +135,7 @@ setup(
     author='Matt Rasmussen',
     author_email='rasmus@alum.mit.edu',
     url='http://keepnote.org',
-    download_url='http://keepnote.org/download/keepnote-%s.tar.gz' % KEEPNOTE_VERSION,  # nopep8
+    download_url='http://keepnote.org/download/keepnote-%s.tar.gz' % KEEPNOTE_VERSION,
 
     classifiers=[
         'Development Status :: 5 - Production/Stable',
@@ -191,42 +150,34 @@ setup(
         'Operating System :: MacOS :: MacOS X',
         'Operating System :: Microsoft :: Windows',
         'Operating System :: POSIX',
-        'Programming Language :: Python',
+        'Programming Language :: Python :: 3',
+        'Programming Language :: Python :: 3.8',
+        'Programming Language :: Python :: 3.9',
+        'Programming Language :: Python :: 3.10',
+        'Programming Language :: Python :: 3.11',
     ],
     license="GPL",
 
     packages=[
-        'keepnote',
-        'keepnote.compat',
-        'keepnote.gui',
-        'keepnote.gui.richtext',
-        'keepnote.notebook',
-        'keepnote.notebook.connection',
-        'keepnote.notebook.connection.fs',
-        'keepnote.server',
-        'keepnote.mswin'
+        'keepnote.py',
+        'keepnote.py.compat',
+        'keepnote.py.gui',
+        'keepnote.py.gui.richtext',
+        'keepnote.py.notebook',
+        'keepnote.py.notebook.connection',
+        'keepnote.py.notebook.connection.fs',
+        'keepnote.py.server',
+        'keepnote.py.mswin'
     ],
-    scripts=['bin/keepnote'],
+    install_requires=[
+        'pygobject>=3.50.0',
+        'pywin32; platform_system=="Windows"',
+    ],
+    entry_points={
+        'console_scripts': [
+            'keepnote.py = keepnote.py.main:main',  # Adjust if script is moved
+        ],
+    },
     data_files=data_files,
     package_data=package_data,
-
-    windows=[{
-        'script': 'bin/keepnote',
-        'icon_resources': [(1, 'keepnote/images/keepnote.ico')],
-        }],
-    options={
-        'py2exe': {
-            'packages': 'encodings',
-            'includes': 'cairo,pango,pangocairo,atk,gobject,win32com.shell,win32api,win32com,win32ui,win32gui',  # nopep8
-            'dist_dir': 'dist/keepnote-%s.win' % KEEPNOTE_VERSION
-        },
-        #'sdist': {
-        #    'formats': 'zip',
-        #}
-    }
 )
-
-
-# execute post-build script
-if "py2exe" in sys.argv:
-    execfile("pkg/win/post_py2exe.py")

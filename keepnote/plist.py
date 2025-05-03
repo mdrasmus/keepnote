@@ -7,32 +7,13 @@
     - added null type
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2011 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
 
 # python imports
 try:
     import xml.etree.cElementTree as ET
 except ImportError:
     import xml.etree.elementtree.ElementTree as ET
-from StringIO import StringIO
+from io import StringIO
 import base64
 import datetime
 import re
@@ -60,12 +41,12 @@ _unmarshallers = {
     "array": lambda x: [v.text for v in x],
     "dict": lambda x: OrderDict(
         (x[i].text, x[i+1].text) for i in range(0, len(x), 2)),
-    "key": lambda x: x.text or u"",
+    "key": lambda x: x.text or "",
 
     # simple types
-    "string": lambda x: x.text or u"",
-    "data": lambda x: Data(base64.decodestring(x.text or u"")),
-    "date": lambda x: datetime.datetime(*map(int, re.findall("\d+", x.text))),
+    "string": lambda x: x.text or "",
+    "data": lambda x: Data(base64.decodestring(x.text or "")),
+    "date": lambda x: datetime.datetime(*list(map(int, re.findall("\\d+", x.text)))),
     "true": lambda x: True,
     "false": lambda x: False,
     "real": lambda x: float(x.text),
@@ -115,50 +96,50 @@ def dump(elm, out=sys.stdout, indent=0, depth=0, suppress=False):
         out.write(" " * depth)
 
     if isinstance(elm, dict):
-        out.write(u"<dict>")
+        out.write("<dict>")
         if indent:
-            out.write(u"\n")
-        for key, val in elm.iteritems():
+            out.write("\n")
+        for key, val in elm.items():
             if indent:
                 out.write(" " * (depth + indent))
-            out.write(u"<key>%s</key>" % key)
+            out.write("<key>%s</key>" % key)
             dump(val, out, indent, depth+indent, suppress=True)
         if indent:
             out.write(" " * depth)
-        out.write(u"</dict>")
+        out.write("</dict>")
 
     elif isinstance(elm, (list, tuple)):
-        out.write(u"<array>")
+        out.write("<array>")
         if indent:
-            out.write(u"\n")
+            out.write("\n")
         for item in elm:
             dump(item, out, indent, depth+indent)
         if indent:
             out.write(" " * depth)
-        out.write(u"</array>")
+        out.write("</array>")
 
-    elif isinstance(elm, basestring):
-        out.write(u"<string>%s</string>" % escape(elm))
+    elif isinstance(elm, str):
+        out.write("<string>%s</string>" % escape(elm))
 
     elif isinstance(elm, bool):
         if elm:
-            out.write(u"<true/>")
+            out.write("<true/>")
         else:
-            out.write(u"<false/>")
+            out.write("<false/>")
 
-    elif isinstance(elm, (int, long)):
-        out.write(u"<integer>%d</integer>" % elm)
+    elif isinstance(elm, int):
+        out.write("<integer>%d</integer>" % elm)
 
     elif isinstance(elm, float):
-        out.write(u"<real>%f</real>" % elm)
+        out.write("<real>%f</real>" % elm)
 
     elif elm is None:
-        out.write(u"<null/>")
+        out.write("<null/>")
 
     elif isinstance(elm, Data):
-        out.write(u"<data>")
+        out.write("<data>")
         base64.encode(StringIO(elm), out)
-        out.write(u"</data>")
+        out.write("</data>")
 
     elif isinstance(elm, datetime.datetime):
         raise Exception("not implemented")
@@ -168,7 +149,7 @@ def dump(elm, out=sys.stdout, indent=0, depth=0, suppress=False):
                         (str(type(elm)), str(elm)))
 
     if indent:
-        out.write(u"\n")
+        out.write("\n")
 
 
 def dumps(elm, indent=0):
@@ -177,50 +158,27 @@ def dumps(elm, indent=0):
     return s.getvalue()
 
 
-def dump_etree(elm):
-    if isinstance(elm, dict):
-        elm2 = ET.Element("dict")
-        for key, val in elm.iteritems():
-            key2 = ET.Element("key")
-            key2.text = key
-            elm2.append(key2)
-            elm2.append(dump_etree(val))
-
-    elif isinstance(elm, (list, tuple)):
-        elm2 = ET.Element("array")
-        for item in elm:
-            elm2.append(dump_etree(item))
-
-    elif isinstance(elm, basestring):
-        elm2 = ET.Element("string")
-        elm2.text = elm
-
-    elif isinstance(elm, bool):
-        if elm:
-            elm2 = ET.Element("true")
+# In keepnote.py.plist
+def dump_etree(data, element=None):
+    if element is None:
+        element = ET.Element("dict")
+    # Serialize data into element
+    for key, value in data.items():
+        key_elem = ET.SubElement(element, "key")
+        key_elem.text = key
+        if isinstance(value, dict):
+            value_elem = ET.SubElement(element, "dict")
+            dump_etree(value, value_elem)
+        elif isinstance(value, list):
+            value_elem = ET.SubElement(element, "array")
+            for item in value:
+                if isinstance(item, dict):
+                    item_elem = ET.SubElement(value_elem, "dict")
+                    dump_etree(item, item_elem)
+                else:
+                    item_elem = ET.SubElement(value_elem, "string")
+                    item_elem.text = str(item)
         else:
-            elm2 = ET.Element("false")
-
-    elif isinstance(elm, int):
-        elm2 = ET.Element("integer")
-        elm2.text = str(elm)
-
-    elif isinstance(elm, float):
-        elm2 = ET.Element("real")
-        elm2.text = str(elm)
-
-    elif elm is None:
-        elm2 = ET.Element("null")
-
-    elif isinstance(elm, Data):
-        elm2 = ET.Element("data")
-        elm2.text = base64.encodestring(elm)
-
-    elif isinstance(elm, datetime.datetime):
-        raise Exception("not implemented")
-
-    else:
-        raise Exception("unknown data type '%s' for value '%s'" %
-                        (str(type(elm)), str(elm)))
-
-    return elm2
+            value_elem = ET.SubElement(element, "string")
+            value_elem.text = str(value)
+    return element

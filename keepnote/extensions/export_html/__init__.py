@@ -1,47 +1,23 @@
 """
-
-    KeepNote
-    Export HTML Extension
-
+KeepNote
+Export HTML Extension
 """
 
-#
-#  KeepNote
-#  Copyright (c) 2008-2009 Matt Rasmussen
-#  Author: Matt Rasmussen <rasmus@alum.mit.edu>
-#
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation; version 2 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-
-
-# python imports
+# Python imports
 import codecs
 import gettext
 import os
 import sys
 import time
 import shutil
-import urllib
+import urllib.request, urllib.parse, urllib.error
 import xml.dom
 from xml.dom import minidom
 from xml.sax.saxutils import escape
 
-
 _ = gettext.gettext
 
-
-# keepnote imports
+# KeepNote imports
 import keepnote
 from keepnote import unicode_gtk
 from keepnote.notebook import NoteBookError
@@ -49,69 +25,76 @@ from keepnote import notebook as notebooklib
 from keepnote import tasklib
 from keepnote import tarfile
 from keepnote.gui import extension, FileChooserDialog
+from keepnote import safefile
 
-# pygtk imports
-try:
-    import pygtk
-    pygtk.require('2.0')
-    from gtk import gdk
-    import gtk.glade
-    import gobject
-except ImportError:
-    # do not fail on gtk import error,
-    # extension should be usable for non-graphical uses
-    pass
+# PyGObject imports for GTK 4
+import gi
+
+gi.require_version('Gtk', '4.0')
+from gi.repository import Gtk, Gio
 
 
+class Extension(extension.Extension):
 
-class Extension (extension.Extension):
-    
     def __init__(self, app):
         """Initialize extension"""
-        
+
         extension.Extension.__init__(self, app)
         self.app = app
 
-
     def get_depends(self):
-        return [("keepnote", ">=", (0, 7, 1))]
-
+        return [("keepnote.py", ">=", (0, 7, 1))]
 
     def on_add_ui(self, window):
         """Initialize extension for a particular window"""
-        
-        # add menu options
-        self.add_action(window, "Export HTML", "_HTML...",
-                        lambda w: self.on_export_notebook(
-                window, window.get_notebook()))
-        
-        self.add_ui(window,
-            """
-            <ui>
-            <menubar name="main_menu_bar">
-               <menu action="File">
-                  <menu action="Export">
-                     <menuitem action="Export HTML"/>
-                  </menu>
-               </menu>
-            </menubar>
-            </ui>
-            """)
 
+        # add menu options using actions
+        action = Gio.SimpleAction.new("export-html", None)
+        action.connect("activate", lambda action, param: self.on_export_notebook(window, window.get_notebook()))
+        window.add_action(action)
+
+        # add menu items using GMenu
+        app = window.get_application()
+        menu = app.get_menubar()
+        if not menu:
+            menu = Gio.Menu()
+            app.set_menubar(menu)
+
+        file_menu = None
+        for i in range(menu.get_n_items()):
+            if menu.get_item_attribute_value(i, "label").get_string() == "_File":
+                file_menu = menu.get_item_link(i, "submenu")
+                break
+
+        if not file_menu:
+            file_menu = Gio.Menu()
+            menu.append_submenu("_File", file_menu)
+
+        export_menu = None
+        for i in range(file_menu.get_n_items()):
+            if file_menu.get_item_attribute_value(i, "label") == "Export":
+                export_menu = file_menu.get_item_link(i, "submenu")
+                break
+
+        if not export_menu:
+            export_menu = Gio.Menu()
+            file_menu.append_submenu("Export", export_menu)
+
+        export_menu.append("_HTML...", "win.export-html")
 
     def on_export_notebook(self, window, notebook):
         """Callback from gui for exporting a notebook"""
-        
+
         if notebook is None:
             return
 
-        dialog = FileChooserDialog("Export Notebook", window, 
-            action=gtk.FILE_CHOOSER_ACTION_SAVE,
-            buttons=("Cancel", gtk.RESPONSE_CANCEL,
-                     "Export", gtk.RESPONSE_OK),
+        dialog = FileChooserDialog(
+            "Export Notebook", window,
+            action=Gtk.FileChooserAction.SAVE,
+            buttons=(("Cancel", Gtk.ResponseType.CANCEL),
+                     ("Export", Gtk.ResponseType.OK)),
             app=self.app,
             persistent_path="archive_notebook_path")
-
 
         basename = time.strftime(os.path.basename(notebook.get_path()) +
                                  "-%Y-%m-%d")
@@ -123,24 +106,22 @@ class Extension (extension.Extension):
         else:
             filename = basename
         dialog.set_current_name(os.path.basename(filename))
-        
+
         response = dialog.run()
 
-        if response == gtk.RESPONSE_OK and dialog.get_filename():
+        if response == Gtk.ResponseType.OK and dialog.get_filename():
             filename = unicode_gtk(dialog.get_filename())
             dialog.destroy()
             self.export_notebook(notebook, filename, window=window)
         else:
             dialog.destroy()
 
-
     def export_notebook(self, notebook, filename, window=None):
-        
+
         if notebook is None:
             return
 
         if window:
-
             task = tasklib.Task(lambda task:
                                 export_notebook(notebook, filename, task))
 
@@ -157,29 +138,30 @@ class Extension (extension.Extension):
                 window.set_status("Notebook exported")
                 return True
 
-            except NoteBookError, e:
+            except NoteBookError as e:
                 window.set_status("")
                 window.error("Error while exporting notebook:\n%s" % e.msg, e,
                              tracebk)
                 return False
 
-            except Exception, e:
+            except Exception as e:
                 window.set_status("")
                 window.error("unknown error", e, tracebk)
                 return False
 
         else:
-            
             export_notebook(notebook, filename, None)
 
 
 def truncate_filename(filename, maxsize=100):
     if len(filename) > maxsize:
-        filename = "..." + filename[-(maxsize-3):]
+        filename = "..." + filename[-(maxsize - 3):]
     return filename
 
 
 def relpath(path, start):
+    path = os.path.normpath(path)
+    start = os.path.normpath(start)
     head, tail = path, None
     head2, tail2 = start, None
 
@@ -192,31 +174,27 @@ def relpath(path, start):
             rel.append(tail)
         else:
             head2, tail2 = os.path.split(head2)
-            rel2.append(u"..")
+            rel2.append("..")
 
     rel2.extend(reversed(rel))
-    return u"/".join(rel2)
-        
+    return "/".join(rel2)
+
 
 def nodeid2html_link(notebook, path, nodeid):
     note = notebook.get_node_by_id(nodeid)
     if note:
         newpath = relpath(note.get_path(), path)
         if note.get_attr("content_type") == "text/xhtml+xml":
-            newpath = u"/".join((newpath, u"page.html"))
-
+            newpath = "/".join((newpath, "page.html"))
         elif note.has_attr("payload_filename"):
-            newpath = u"/".join((newpath, note.get_attr("payload_filename")))
-
-        return urllib.quote(newpath.encode("utf8"))
+            newpath = "/".join((newpath, note.get_attr("payload_filename")))
+        return urllib.parse.quote(newpath.encode("utf8"))
     else:
         return ""
 
 
 def translate_links(notebook, path, node):
-
     def walk(node):
-
         if node.nodeType == node.ELEMENT_NODE and node.tagName == "a":
             url = node.getAttribute("href")
             if notebooklib.is_node_url(url):
@@ -225,7 +203,6 @@ def translate_links(notebook, path, node):
                 if url2 != "":
                     node.setAttribute("href", url2)
 
-        
         # recurse
         for child in node.childNodes:
             walk(child)
@@ -234,14 +211,13 @@ def translate_links(notebook, path, node):
 
 
 def write_index(notebook, node, path):
-
     rootpath = node.get_path()
     index_file = os.path.join(path, "index.html")
     tree_file = os.path.join(path, "tree.html")
 
-    out = codecs.open(index_file, "wb", "utf-8")
-    #out = open(index_file, "wb")
-    out.write((u"""<html>
+    # Write index.html
+    with safefile.safe_open(index_file, "w", codec="utf-8") as out:
+        out.write("""<html>
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
 <title>%s</title>
@@ -251,13 +227,11 @@ def write_index(notebook, node, path):
   <frame name="viewer" src="">
 </frameset>
 </html>
-""") % escape(node.get_title()))
-    out.close()
+""" % escape(node.get_title()))
 
-
-    # write tree file    
-    out = codecs.open(tree_file, "wb", "utf-8")
-    out.write(u"""<html>
+    # Write tree.html
+    with safefile.safe_open(tree_file, "w", codec="utf-8") as out:
+        out.write("""<html>
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
 </head>
@@ -274,12 +248,9 @@ def write_index(notebook, node, path):
     padding-left: 20px;
     display: none;
 
-    
     visibility: hidden;
     display: none;
 }
-
-
 
 a:active
 {
@@ -308,12 +279,9 @@ text-decoration: underline;
 color: #500;
 font-weight: bold;
 }
-
 </style>
 
-
 <script language="javascript">
-  
     var displayStates = [];
 
     function showDiv(div)
@@ -332,7 +300,6 @@ font-weight: bold;
 
     function toggleDiv(div, defaultState)
     {
-
         // set default on first use
         if (displayStates[div] == undefined)
             displayStates[div] = defaultState;
@@ -352,43 +319,38 @@ font-weight: bold;
     {
         toggleDiv(document.getElementById(divname), defaultState);
     }
-
 </script>
-
 """)
 
-    def walk(node):
+        def walk(node):
+            nodeid = node.get_attr("nodeid")
+            expand = node.get_attr("expanded", False)
 
-        nodeid = node.get_attr("nodeid")
-        expand = node.get_attr("expanded", False)
+            if len(node.get_children()) > 0:
+                out.write("""<nobr><tt><a href='javascript: toggleDivName("%s", %s)'>+</a> </tt>""" %
+                          (nodeid, ["false", "true"][int(expand)]))
+            else:
+                out.write("<nobr><tt>  </tt>")
 
-        if len(node.get_children()) > 0:
-            out.write(u"""<nobr><tt><a href='javascript: toggleDivName("%s", %s)'>+</a>&nbsp;</tt>""" %
-                      (nodeid, [u"false", u"true"][int(expand)]))
-        else:
-            out.write(u"<nobr><tt>&nbsp;&nbsp;</tt>")
+            if node.get_attr("content_type") == notebooklib.CONTENT_TYPE_DIR:
+                out.write("%s</nobr><br/>\n" % escape(node.get_title()))
+            else:
+                out.write("<a href='%s' target='viewer'>%s</a></nobr><br/>\n"
+                          % (nodeid2html_link(notebook, rootpath, nodeid),
+                             escape(node.get_title())))
 
+            if len(node.get_children()) > 0:
+                out.write("<div id='%s' class='node%s'>" %
+                          (nodeid, ["_collapsed", ""][int(expand)]))
 
-        if node.get_attr("content_type") == notebooklib.CONTENT_TYPE_DIR:
-            out.write(u"%s</nobr><br/>\n" % escape(node.get_title()))
-        else:
-            out.write(u"<a href='%s' target='viewer'>%s</a></nobr><br/>\n" 
-                      % (nodeid2html_link(notebook, rootpath, nodeid),
-                         escape(node.get_title())))
+                for child in node.get_children():
+                    walk(child)
 
-        if len(node.get_children()) > 0:
-            out.write(u"<div id='%s' class='node%s'>" % 
-                      (nodeid, [u"_collapsed", ""][int(expand)]))
+                out.write("</div>\n")
 
-            for child in node.get_children():
-                walk(child)
+        walk(node)
 
-            out.write(u"</div>\n")
-    walk(node)
-
-    out.write(u"""</body></html>""")
-    out.close()
-
+        out.write("""</body></html>""")
 
 
 def export_notebook(notebook, filename, task):
@@ -407,54 +369,46 @@ def export_notebook(notebook, filename, task):
     # make sure all modifications are saved first
     try:
         notebook.save()
-    except Exception, e:
+    except Exception as e:
         raise NoteBookError("Could not save notebook before archiving", e)
-
 
     # first count # of files
     nnodes = [0]
+
     def walk(node):
         nnodes[0] += 1
         for child in node.get_children():
             walk(child)
+
     walk(notebook)
 
     task.set_message(("text", "Exporting %d notes..." % nnodes[0]))
     nnodes2 = [0]
 
-
     def export_page(node, path, arcname):
-
         filename = os.path.join(path, "page.html")
         filename2 = os.path.join(arcname, "page.html")
-        
+
         try:
             dom = minidom.parse(filename)
-                        
-        except Exception, e:
+        except Exception as e:
             # error parsing file, use simple file export
             export_files(filename, filename2)
-            
         else:
             translate_links(notebook, path, dom.documentElement)
-            
-            # avoid writing <?xml> header 
-            # (provides compatiability with browsers)
-            out = codecs.open(filename2, "wb", "utf-8")
-            if dom.doctype:
-                dom.doctype.writexml(out)        
-            dom.documentElement.writexml(out)
-            out.close()
 
-
+            # Write the DOM to the output file in text mode with UTF-8 encoding
+            with safefile.safe_open(filename2, "w", codec="utf-8") as out:
+                if dom.doctype:
+                    out.write(dom.doctype.toxml())
+                out.write(dom.documentElement.toxml())
 
     def export_node(node, path, arcname, index=False):
-
         # look for aborted export
         if task.aborted():
             raise NoteBookError("Backup canceled")
 
-        # report progresss
+        # report progress
         nnodes2[0] += 1
         task.set_message(("detail", truncate_filename(path)))
         task.set_percent(nnodes2[0] / float(nnodes[0]))
@@ -467,7 +421,6 @@ def export_notebook(notebook, filename, task):
 
         if index:
             write_index(notebook, node, arcname)
-
 
         if node.get_attr("content_type") == "text/xhtml+xml":
             skipfiles.add("page.html")
@@ -491,12 +444,12 @@ def export_notebook(notebook, filename, task):
         # look for aborted export
         if task.aborted():
             raise NoteBookError("Backup canceled")
-        
+
         if os.path.isfile(path):
-            # copy files            
+            # copy files
             shutil.copy(path, arcname)
 
-        if os.path.isdir(path):            
+        if os.path.isdir(path):
             # export directory
             os.mkdir(arcname)
 
@@ -505,16 +458,11 @@ def export_notebook(notebook, filename, task):
                 if not os.path.islink(f):
                     export_files(os.path.join(path, f),
                                  os.path.join(arcname, f))
-    
+
     export_node(notebook, notebook.get_path(), filename, True)
 
     task.set_message(("text", "Closing export..."))
     task.set_message(("detail", ""))
-    
+
     if task:
         task.finish()
-
-
-
-
-
